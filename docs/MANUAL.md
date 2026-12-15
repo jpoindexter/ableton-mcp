@@ -2,8 +2,8 @@
 
 **Control Ableton Live with AI assistants like Claude, GPT, or any LLM.**
 
-AbletonMCP provides 200+ commands covering virtually every controllable aspect of Ableton Live through:
-- **MCP Server** - For Claude Desktop integration
+AbletonMCP offers two interfaces with different command sets.
+- **MCP Server** - [261 registered tools](TOOLS.md#all-mcp-tools) for Codex, Claude Desktop and other clients
 - **REST API** - For any LLM with function calling (Ollama, GPT, etc.)
 
 ---
@@ -33,20 +33,7 @@ AbletonMCP provides 200+ commands covering virtually every controllable aspect o
 
 ### Installation
 
-1. Copy `AbletonMCP_Remote_Script` folder to Ableton's MIDI Remote Scripts:
-   - **macOS**: `/Applications/Ableton Live.app/Contents/App-Resources/MIDI Remote Scripts/AbletonMCP`
-   - **Windows**: `C:\ProgramData\Ableton\Live x.x\Resources\MIDI Remote Scripts\AbletonMCP`
-
-2. In Ableton: Preferences > Link, Tempo & MIDI > Control Surface > Select "AbletonMCP"
-
-3. Run the server:
-   ```bash
-   # For Claude Desktop (MCP)
-   python -m MCP_Server.server
-
-   # For REST API (Ollama, GPT, etc.)
-   python -m MCP_Server.rest_api_server
-   ```
+Follow the [installation guide](../README.md#installation) to install the Remote Script and configure your MCP client. For the optional REST API, run `uv run --locked --extra rest python -m MCP_Server.rest_api_server` from the repository root.
 
 ### Basic Example (REST API)
 
@@ -703,8 +690,8 @@ curl -X POST http://localhost:8000/api/command \
 
 | Command | Description | Parameters |
 |---------|-------------|------------|
-| `create_group_track` | Create group | `track_indices` |
-| `ungroup_tracks` | Ungroup | `track_index` |
+| `create_group_track` | Returns manual grouping instructions (Cmd+G or Ctrl+G) | `track_indices`, optional `name` |
+| `ungroup_tracks` | Ungroup if supported | `group_track_index` |
 | `fold_track` | Collapse group | `track_index` |
 | `unfold_track` | Expand group | `track_index` |
 
@@ -1326,9 +1313,7 @@ curl -X POST http://localhost:8000/api/command \
 
 ## Full Command List
 
-Total: **200+ commands**
-
-Run this to see all available commands:
+See the [MCP tool index](TOOLS.md#all-mcp-tools). To list the separate REST commands, run
 ```bash
 curl http://localhost:8000/api/commands
 ```

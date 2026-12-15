@@ -5,6 +5,29 @@ All notable changes to AbletonMCP will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-15
+
+### Added
+
+- Expanded MCP from 128 to 261 registered tools, including clip and MIDI editing, automation, track controls, routing, and device operations.
+- Added `create_audio_clip` for importing local audio files into empty Session View slots.
+- Added plug-in browsing, search, and loading by URI.
+
+### Changed
+
+- Updated the MCP SDK dependency, Codex setup instructions, and tool reference. Clients can list tools while Live is closed.
+- Added scene count, playback state, and the master track name to session information.
+
+### Fixed
+
+- Serialized requests to Live and improved timeout recovery.
+- Validated MIDI replacements before changing the clip, and fixed MIDI track metering and fold checks.
+- Reported unavailable operations and invalid targets more accurately. Create groups manually in Live using Cmd+G on macOS or Ctrl+G on Windows. Track delay and view zoom were unavailable in the tested Live 12.4.25b3 build.
+
+### Upgrade
+
+Update the server and Remote Script together. Run `uv sync --locked` in the checkout, copy the new Remote Script into the User Library, and restart Live and the MCP client. See the [installation guide](README.md#installation).
+
 ## [2.0.0] - 2026-01-27
 
 ### Added

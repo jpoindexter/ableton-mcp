@@ -341,14 +341,14 @@ Set track monitoring state.
 **Valid values:** `"in"`, `"auto"`, `"off"`
 
 ### POST /tracks/group
-Group selected tracks.
+Compatibility endpoint for group creation.
 
 **Request:**
 ```json
 {"track_indices": [0, 1, 2]}
 ```
 
-Creates a group track containing the specified tracks.
+The Remote Script reports that grouping requires manual action. Select the tracks in Live and press Cmd+G on macOS or Ctrl+G on Windows.
 
 ### POST /tracks/{track_index}/fold
 Fold a group track (collapse its children).

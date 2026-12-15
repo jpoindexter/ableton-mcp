@@ -1,16 +1,18 @@
 # AbletonMCP - Ableton Live Model Context Protocol Integration
 
-[![smithery badge](https://smithery.ai/badge/@ahujasid/ableton-mcp)](https://smithery.ai/server/@ahujasid/ableton-mcp)
+AbletonMCP connects Codex, Claude Desktop and other MCP clients to Ableton Live.
 
-AbletonMCP connects Ableton Live to Claude AI through the Model Context Protocol (MCP), allowing Claude to directly interact with and control Ableton Live. This integration enables AI-assisted music production, track creation, and Live session manipulation.
+**261 registered MCP tools** cover 258 Remote Script commands plus three shortcuts for loading items and drum kits. See the [tool index](docs/TOOLS.md#all-mcp-tools) for exact arguments.
 
-**200+ tools** for near-complete Ableton Live Object Model (LOM) coverage including AI-powered music generation.
+Version 2.1.0 adds local audio import, plug-in browsing, and 133 MCP tools for working with clips, tracks, automation, routing, and more. See the [changelog](CHANGELOG.md#210---2026-12-15) for upgrade notes.
+
+Availability depends on Live, the selected object and installed content. For example, Live 12.4.25b3 did not expose track delay or view zoom in testing. To create a group, select the tracks in Live and press Cmd+G on macOS or Ctrl+G on Windows. The `create_group_track` tool returns these instructions.
 
 ## Three Ways to Use AbletonMCP
 
 | Method | Best For | Requirements |
 |--------|----------|-------------|
-| **MCP Server** (Claude Desktop / Cursor) | Claude AI integration | Claude Desktop or Cursor |
+| **MCP Server** | Direct control from an assistant | Codex, Claude Desktop, Cursor or another MCP client |
 | **REST API** (Ollama / OpenAI / Any LLM) | Any LLM, custom apps | Python, FastAPI |
 | **Max for Live Device** | In-Ableton AI chat | Ableton Suite / M4L |
 
@@ -22,14 +24,15 @@ AbletonMCP connects Ableton Live to Claude AI through the Model Context Protocol
 - Arrangement loop, locators, jump to time, scrub
 
 ### Track Control
-- Create/delete/duplicate MIDI, audio, group, and return tracks
+- Create MIDI, audio and return tracks, duplicate tracks and manage existing groups
 - Volume, pan, mute, solo, arm, color, monitoring, delay
 - Freeze/flatten, fold/unfold groups, implicit arm
 - Input/output routing, crossfade assign
 - Multi-track operations: solo exclusive, unsolo all, unmute all, unarm all
 
 ### Clip Operations
-- Create/delete/duplicate/fire/stop clips
+- Create, delete, duplicate, fire and stop clips
+- Import local audio files into empty Session View slots
 - Loop settings, start/end markers, gain, pitch, color
 - Warp modes, warp markers, RAM mode
 - Launch modes, launch quantization, follow actions
@@ -58,7 +61,7 @@ AbletonMCP connects Ableton Live to Claude AI through the Model Context Protocol
 - Re-enable automation
 
 ### Browser
-- Navigate browser tree, search, load items
+- Browse and search Live content, including the installed plug-in folders, and load by URI
 - Browse by path, get children, categories
 
 ### View & Selection
@@ -87,92 +90,82 @@ AbletonMCP connects Ableton Live to Claude AI through the Model Context Protocol
 
 ### AI Music Helpers
 - Scale reference (12+ scale types)
-- Drum pattern generation (8 styles: house, techno, hip-hop, trap, dnb, jazz, funk, basic)
-- Bassline generation (6 styles: basic, walking, synth, funk, octave, arpeggiated)
+- Drum pattern generation (basic, house, hiphop, dnb, random)
+- Bassline generation by MIDI root, scale and length
 - Quantize/humanize timing and velocity
 
 ## Installation
 
-### Prerequisites
+Use a Python 3 version of Live (tested with Live 12 Beta), Python 3.10+ for the server and [uv](https://docs.astral.sh/uv/getting-started/installation/). Keep the server and Remote Script on the same revision.
 
-- Ableton Live 10 or newer
-- Python 3.8 or newer
-- [uv package manager](https://astral.sh/uv)
+### Install the v2.1.0 wheel and Remote Script
 
-**Install uv:**
+1. Install the [Python wheel](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.1.0/ableton_mcp-2.1.0-py3-none-any.whl) with uv.
+
+   ```bash
+   uv tool install "https://github.com/jpoindexter/ableton-mcp/releases/download/v2.1.0/ableton_mcp-2.1.0-py3-none-any.whl"
+   uv tool dir --bin
+   ```
+
+   Use the directory printed by `uv tool dir --bin` to find the `ableton-mcp` executable (`ableton-mcp.exe` on Windows).
+
+2. Download the [Ableton Remote Script ZIP](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.1.0/AbletonMCP-Remote-Script-v2.1.0.zip). Extract its `AbletonMCP` folder into your Live User Library’s `Remote Scripts` folder. Create `Remote Scripts` if needed. The resulting path inside the User Library should be `Remote Scripts/AbletonMCP/__init__.py`.
+3. Restart Live. In Settings → Link, Tempo & MIDI, select `AbletonMCP` as a Control Surface and set both Input and Output to `None`.
+4. Register the server in Codex using the full executable path from step 1. Replace the example path below with yours. If you already have an `ableton-mcp` entry, use `codex mcp get ableton-mcp` to check its command. Remove that entry with `codex mcp remove ableton-mcp` before registering the new one.
+
+   ```bash
+   codex mcp add ableton-mcp -- "/absolute/path/to/ableton-mcp"
+   codex mcp get ableton-mcp
+   ```
+
+   For Claude Desktop or Cursor, use the same executable path in the [stdio configuration](#configure-claude-desktop-or-cursor).
+
+### Install from source
+
+Clone the tagged version, or use your existing checkout.
+
 ```bash
-# macOS
-brew install uv
-
-# Other platforms
-# See https://docs.astral.sh/uv/getting-started/installation/
+git clone --branch v2.1.0 https://github.com/jpoindexter/ableton-mcp.git
+cd ableton-mcp
 ```
 
-### Claude Desktop Configuration
+#### Copy the Remote Script from the checkout
 
-Add to your `claude_desktop_config.json`:
+1. Open Live's User Library. Its default location is `~/Music/Ableton/User Library` on macOS or `%USERPROFILE%\Documents\Ableton\User Library` on Windows.
+2. Inside the library, create `Remote Scripts/AbletonMCP`. Copy [__init__.py](AbletonMCP_Remote_Script/__init__.py) into it. If updating a customized copy, back it up first.
+3. Restart Live. In Settings → Link, Tempo & MIDI, select `AbletonMCP` as a Control Surface and set both Input and Output to `None`.
 
-**Location:**
-- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
-- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
+See [Ableton’s Remote Script installation guide](https://help.ableton.com/hc/en-us/articles/209072009-Installing-third-party-remote-scripts) for custom library locations.
+
+### Configure Codex
+
+From the repository root on macOS or Linux, install the locked dependencies and register this checkout once.
+
+```bash
+uv sync --locked
+codex mcp add ableton-mcp -- "$PWD/.venv/bin/ableton-mcp"
+codex mcp get ableton-mcp
+```
+
+On Windows use `.venv\Scripts\ableton-mcp.exe`. To update the same checkout, repeat `uv sync --locked`, refresh the Remote Script and restart Live and the MCP client.
+
+### Configure Claude Desktop or Cursor
+
+Set the local stdio server command to the absolute path of your installed executable. For example, in `claude_desktop_config.json`, replace `/absolute/path/to/ableton-mcp` with the executable installed by `uv tool install` or the one in your source checkout’s virtual environment.
 
 ```json
 {
-    "mcpServers": {
-        "AbletonMCP": {
-            "command": "uvx",
-            "args": ["ableton-mcp"]
-        }
+  "mcpServers": {
+    "AbletonMCP": {
+      "command": "/absolute/path/to/ableton-mcp"
     }
+  }
 }
-```
-
-### Installing via Smithery
-
-```bash
-npx -y @smithery/cli install @ahujasid/ableton-mcp --client claude
-```
-
-### Installing the Ableton Remote Script
-
-1. Download `AbletonMCP_Remote_Script/__init__.py` from this repo
-
-2. Copy to Ableton's MIDI Remote Scripts directory:
-
-   **macOS:**
-   - Right-click Ableton Live app > Show Package Contents > `Contents/App-Resources/MIDI Remote Scripts/`
-   - Or: `/Users/[Username]/Library/Preferences/Ableton/Live XX/User Remote Scripts`
-
-   **Windows:**
-   - `C:\Users\[Username]\AppData\Roaming\Ableton\Live x.x.x\Preferences\User Remote Scripts`
-   - Or: `C:\ProgramData\Ableton\Live XX\Resources\MIDI Remote Scripts\`
-
-3. Create a folder called `AbletonMCP` in the Remote Scripts directory
-
-4. Paste the `__init__.py` file into the `AbletonMCP` folder
-
-5. Launch Ableton Live
-
-6. Go to Settings > Link, Tempo & MIDI
-
-7. In Control Surface dropdown, select "AbletonMCP"
-
-8. Set Input and Output to "None"
-
-### Cursor Integration
-
-Go to Cursor Settings > MCP and add:
-```
-uvx ableton-mcp
 ```
 
 ## Usage Guide
 
-### Getting Started
-
-1. Ensure the Ableton Remote Script is loaded (look for "AbletonMCP" in Control Surface)
-2. Configure Claude Desktop or Cursor with the MCP server
-3. Start chatting with Claude about your music production needs
+Start a fresh client session and ask it to call `get_session_info`. Compare the returned tempo and track count with the open Set. Tool discovery works with Live closed, but commands need the Remote Script running.
 
 ### Example Workflows
 
@@ -199,13 +192,13 @@ uvx ableton-mcp
 ### AI Music Generation
 
 #### Generate Drum Patterns
-Available styles: `basic`, `house`, `techno`, `hip_hop`, `trap`, `dnb`, `jazz`, `funk`
+Use `basic`, `house`, `hiphop`, `dnb` or `random`. Choose an empty MIDI slot to avoid replacing notes.
 
 #### Generate Basslines
-Available styles: `basic`, `walking`, `synth`, `funk`, `octave`, `arpeggiated`
+Choose a MIDI root, scale and length in beats. Existing notes in the target clip will be replaced.
 
 #### Get Scale Notes
-Available scales: `major`, `minor`, `dorian`, `phrygian`, `lydian`, `mixolydian`, `aeolian`, `locrian`, `harmonic_minor`, `melodic_minor`, `pentatonic_major`, `pentatonic_minor`, `blues`
+Available scales: `major`, `minor`, `dorian`, `phrygian`, `lydian`, `mixolydian`, `chromatic`, `locrian`, `harmonic_minor`, `melodic_minor`, `pentatonic_major`, `pentatonic_minor`, `blues`
 
 ## REST API (Ollama & Other LLMs)
 
@@ -287,7 +280,7 @@ See [AbletonMCP_M4L/README.md](AbletonMCP_M4L/README.md) for detailed setup.
 ### Connection Issues
 - Verify AbletonMCP is selected in Ableton's Control Surface settings
 - Check that no other application is using port 9877
-- Restart both Claude and Ableton Live
+- Restart the MCP client and Ableton Live
 
 ### Timeout Errors
 - Break complex requests into smaller steps
@@ -319,7 +312,7 @@ JSON-based protocol over TCP sockets (port 9877):
 ### Architecture
 
 ```
-Claude AI <-> MCP Server (Python/FastMCP) <-> Ableton Remote Script (Python)
+MCP client <-> MCP Server (Python/FastMCP) <-> Ableton Remote Script (Python)
                     |                              |
               Port 9877 TCP                   Ableton Live API (LOM)
 
