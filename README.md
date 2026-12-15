@@ -98,6 +98,30 @@ Availability depends on Live, the selected object and installed content. For exa
 
 Use a Python 3 version of Live (tested with Live 12 Beta), Python 3.10+ for the server and [uv](https://docs.astral.sh/uv/getting-started/installation/). Keep the server and Remote Script on the same revision.
 
+### Install the v2.1.0 wheel and Remote Script
+
+1. Install the [Python wheel](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.1.0/ableton_mcp-2.1.0-py3-none-any.whl) with uv.
+
+   ```bash
+   uv tool install "https://github.com/jpoindexter/ableton-mcp/releases/download/v2.1.0/ableton_mcp-2.1.0-py3-none-any.whl"
+   uv tool dir --bin
+   ```
+
+   Use the directory printed by `uv tool dir --bin` to find the `ableton-mcp` executable (`ableton-mcp.exe` on Windows).
+
+2. Download the [Ableton Remote Script ZIP](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.1.0/AbletonMCP-Remote-Script-v2.1.0.zip). Extract its `AbletonMCP` folder into your Live User Library’s `Remote Scripts` folder. Create `Remote Scripts` if needed. The resulting path inside the User Library should be `Remote Scripts/AbletonMCP/__init__.py`.
+3. Restart Live. In Settings → Link, Tempo & MIDI, select `AbletonMCP` as a Control Surface and set both Input and Output to `None`.
+4. Register the server in Codex using the full executable path from step 1. Replace the example path below with yours. If you already have an `ableton-mcp` entry, use `codex mcp get ableton-mcp` to check its command. Remove that entry with `codex mcp remove ableton-mcp` before registering the new one.
+
+   ```bash
+   codex mcp add ableton-mcp -- "/absolute/path/to/ableton-mcp"
+   codex mcp get ableton-mcp
+   ```
+
+   For Claude Desktop or Cursor, use the same executable path in the [stdio configuration](#configure-claude-desktop-or-cursor).
+
+### Install from source
+
 Clone the tagged version, or use your existing checkout.
 
 ```bash
@@ -105,7 +129,7 @@ git clone --branch v2.1.0 https://github.com/jpoindexter/ableton-mcp.git
 cd ableton-mcp
 ```
 
-### Install the Remote Script
+#### Copy the Remote Script from the checkout
 
 1. Open Live's User Library. Its default location is `~/Music/Ableton/User Library` on macOS or `%USERPROFILE%\Documents\Ableton\User Library` on Windows.
 2. Inside the library, create `Remote Scripts/AbletonMCP`. Copy [__init__.py](AbletonMCP_Remote_Script/__init__.py) into it. If updating a customized copy, back it up first.
@@ -127,13 +151,13 @@ On Windows use `.venv\Scripts\ableton-mcp.exe`. To update the same checkout, rep
 
 ### Configure Claude Desktop or Cursor
 
-Set the local stdio server command to the absolute path of the executable created by `uv sync --locked`. For example, in `claude_desktop_config.json` use your checkout's path in place of `/path/to/ableton-mcp`.
+Set the local stdio server command to the absolute path of your installed executable. For example, in `claude_desktop_config.json`, replace `/absolute/path/to/ableton-mcp` with the executable installed by `uv tool install` or the one in your source checkout’s virtual environment.
 
 ```json
 {
   "mcpServers": {
     "AbletonMCP": {
-      "command": "/path/to/ableton-mcp/.venv/bin/ableton-mcp"
+      "command": "/absolute/path/to/ableton-mcp"
     }
   }
 }
