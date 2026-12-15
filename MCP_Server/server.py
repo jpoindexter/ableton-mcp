@@ -6,6 +6,11 @@ import logging
 import os
 import time
 import threading
+if __package__:
+    from .live_tools import register_live_tools
+else:
+    from live_tools import register_live_tools
+
 from dataclasses import dataclass, field
 from contextlib import asynccontextmanager
 from typing import AsyncIterator, Dict, Any, List, Union, Optional
@@ -39,12 +44,13 @@ class AbletonConnection:
             
         try:
             self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            self.sock.settimeout(MCP_HEALTH_CHECK_TIMEOUT)
             self.sock.connect((self.host, self.port))
             logger.info(f"Connected to Ableton at {self.host}:{self.port}")
             return True
         except Exception as e:
             logger.error(f"Failed to connect to Ableton: {str(e)}")
-            self.sock = None
+            self.disconnect()
             return False
     
     def disconnect(self):
@@ -60,7 +66,7 @@ class AbletonConnection:
     def receive_full_response(self, sock, buffer_size=8192):
         """Receive the complete response, potentially in multiple chunks"""
         chunks = []
-        sock.settimeout(MCP_RECV_TIMEOUT)
+        sock.settimeout(min(sock.gettimeout() or MCP_RECV_TIMEOUT, MCP_RECV_TIMEOUT))
 
         try:
             while True:
@@ -80,7 +86,7 @@ class AbletonConnection:
                         json.loads(data.decode('utf-8'))
                         logger.info(f"Received complete response ({len(data)} bytes)")
                         return data
-                    except json.JSONDecodeError:
+                    except (json.JSONDecodeError, UnicodeDecodeError):
                         # Incomplete JSON, continue receiving
                         continue
                 except socket.timeout:
@@ -113,7 +119,17 @@ class AbletonConnection:
             self.disconnect()  # Cleanup when no data received
             raise Exception("No data received")
 
-    def send_command(self, command_type: str, params: Dict[str, Any] = None) -> Dict[str, Any]:
+    _request_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
+
+    def send_command(self, command_type: str, params: Optional[Dict[str, Any]] = None):
+        # The socket protocol has no request IDs. Read each reply before the next write.
+        with self._request_lock:
+            result = self._exchange(command_type, params)
+        if isinstance(result, dict) and result.get("error"):
+            raise ValueError(result["error"])
+        return result
+
+    def _exchange(self, command_type: str, params: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         """Send a command to Ableton and return the response"""
         if not self.sock and not self.connect():
             raise ConnectionError("Not connected to Ableton")
@@ -123,34 +139,12 @@ class AbletonConnection:
             "params": params or {}
         }
         
-        # Check if this is a state-modifying command
-        is_modifying_command = command_type in [
-            "create_midi_track", "create_audio_track", "set_track_name",
-            "set_track_mute", "set_track_solo", "set_track_arm",
-            "delete_track", "duplicate_track", "set_track_color",
-            "create_clip", "delete_clip", "add_notes_to_clip", "set_clip_name",
-            "duplicate_clip", "set_clip_color", "set_clip_loop",
-            "remove_notes", "remove_all_notes", "transpose_notes",
-            "set_tempo", "fire_clip", "stop_clip", "set_device_parameter",
-            "toggle_device", "delete_device",
-            "start_playback", "stop_playback", "load_instrument_or_effect",
-            "load_browser_item",
-            "create_scene", "delete_scene", "fire_scene", "stop_scene",
-            "set_scene_name", "set_scene_color", "duplicate_scene",
-            "undo", "redo",
-            "set_send_level", "set_return_volume", "set_return_pan",
-            "focus_view", "select_track", "select_scene", "select_clip",
-            "start_recording", "stop_recording", "toggle_session_record",
-            "toggle_arrangement_record", "set_overdub", "capture_midi",
-            # Tier 3 & 4 commands
-            "set_arrangement_loop", "jump_to_time", "create_locator", "delete_locator",
-            "set_track_input_routing", "set_track_output_routing", "set_metronome",
-            "quantize_clip_notes", "humanize_clip_timing", "humanize_clip_velocity",
-            "generate_drum_pattern", "generate_bassline"
-        ]
-        
+        is_modifying_command = not command_type.startswith(("get_", "is_")) and command_type not in {
+            "health_check", "browse_path", "search_browser"
+        }
+
         try:
-            logger.info(f"Sending command: {command_type} with params: {params}")
+            logger.info("Sending command: %s", command_type)
             
             # Send the command
             self.sock.sendall(json.dumps(command).encode('utf-8'))
@@ -162,7 +156,7 @@ class AbletonConnection:
             
             # Set timeout based on command type
             timeout = MCP_MODIFYING_CMD_TIMEOUT if is_modifying_command else MCP_READ_CMD_TIMEOUT
-            self.sock.settimeout(timeout)
+            self.sock.settimeout(MCP_HEALTH_CHECK_TIMEOUT if command_type == "health_check" else timeout)
             
             # Receive the response
             response_data = self.receive_full_response(self.sock)
@@ -183,21 +177,21 @@ class AbletonConnection:
             return response.get("result", {})
         except socket.timeout:
             logger.error("Socket timeout while waiting for response from Ableton")
-            self.sock = None
+            self.disconnect()
             raise Exception("Timeout waiting for Ableton response")
         except (ConnectionError, BrokenPipeError, ConnectionResetError) as e:
             logger.error(f"Socket connection error: {str(e)}")
-            self.sock = None
+            self.disconnect()
             raise Exception(f"Connection to Ableton lost: {str(e)}")
         except json.JSONDecodeError as e:
             logger.error(f"Invalid JSON response from Ableton: {str(e)}")
             if 'response_data' in locals() and response_data:
                 logger.error(f"Raw response (first 200 bytes): {response_data[:200]}")
-            self.sock = None
+            self.disconnect()
             raise Exception(f"Invalid response from Ableton: {str(e)}")
         except Exception as e:
             logger.error(f"Error communicating with Ableton: {str(e)}")
-            self.sock = None
+            self.disconnect()
             raise Exception(f"Communication error with Ableton: {str(e)}")
 
 @asynccontextmanager
@@ -205,13 +199,6 @@ async def server_lifespan(server: FastMCP) -> AsyncIterator[Dict[str, Any]]:
     """Manage server startup and shutdown lifecycle"""
     try:
         logger.info("AbletonMCP server starting up")
-        
-        try:
-            ableton = get_ableton_connection()
-            logger.info("Successfully connected to Ableton on startup")
-        except Exception as e:
-            logger.warning(f"Could not connect to Ableton on startup: {str(e)}")
-            logger.warning("Make sure the Ableton Remote Script is running")
         
         yield {}
     finally:
@@ -225,7 +212,6 @@ async def server_lifespan(server: FastMCP) -> AsyncIterator[Dict[str, Any]]:
 # Create the MCP server with lifespan support
 mcp = FastMCP(
     "AbletonMCP",
-    description="Ableton Live integration through the Model Context Protocol",
     lifespan=server_lifespan
 )
 
@@ -242,7 +228,6 @@ def get_ableton_connection():
             try:
                 # Test the connection with a proper health check command
                 # Empty bytes sendall() is unreliable - some implementations ignore it
-                _ableton_connection.sock.settimeout(MCP_HEALTH_CHECK_TIMEOUT)
                 _ableton_connection.send_command("health_check")
                 return _ableton_connection
             except Exception as e:
@@ -1022,7 +1007,7 @@ def freeze_track(ctx: Context, track_index: int) -> str:
         ableton = get_ableton_connection()
         result = ableton.send_command("freeze_track", {"track_index": track_index})
         if result.get("success"):
-            return f"Froze track {track_index} '{result.get('name')}'"
+            return f"Froze track {track_index}"
         else:
             return f"Could not freeze track: {result.get('message')}"
     except Exception as e:
@@ -1042,7 +1027,7 @@ def flatten_track(ctx: Context, track_index: int) -> str:
         ableton = get_ableton_connection()
         result = ableton.send_command("flatten_track", {"track_index": track_index})
         if result.get("success"):
-            return f"Flattened track {track_index} '{result.get('name')}'"
+            return f"Flattened track {track_index}"
         else:
             return f"Could not flatten track: {result.get('message')}"
     except Exception as e:
@@ -1666,7 +1651,7 @@ def get_locators(ctx: Context) -> str:
 @mcp.tool()
 def create_locator(ctx: Context, time: float, name: str = "") -> str:
     """
-    Create a new locator/cue point.
+    Create a new locator/cue point while playback is stopped.
 
     Parameters:
     - time: Position in beats for the locator
@@ -1676,7 +1661,7 @@ def create_locator(ctx: Context, time: float, name: str = "") -> str:
         ableton = get_ableton_connection()
         result = ableton.send_command("create_locator", {"time": time, "name": name})
         if result.get("created"):
-            return f"Created locator '{name}' at {time}"
+            return f"Created locator '{result['name']}' at {result['time']}"
         else:
             return result.get("error", "Failed to create locator")
     except Exception as e:
@@ -1686,7 +1671,7 @@ def create_locator(ctx: Context, time: float, name: str = "") -> str:
 @mcp.tool()
 def delete_locator(ctx: Context, locator_index: int) -> str:
     """
-    Delete a locator.
+    Delete a locator while playback is stopped.
 
     Parameters:
     - locator_index: Index of the locator to delete
@@ -2253,7 +2238,7 @@ def search_browser(ctx: Context, query: str, category: str = "all") -> str:
 
     Parameters:
     - query: Search term to find in item names
-    - category: Category to search in (all, instruments, sounds, drums, audio_effects, midi_effects)
+    - category: Category to search in (all, instruments, sounds, drums, audio_effects, midi_effects, plugins)
     """
     try:
         ableton = get_ableton_connection()
@@ -2548,7 +2533,7 @@ def get_clip_automation(ctx: Context, track_index: int, clip_index: int, paramet
 @mcp.tool()
 def set_clip_automation(ctx: Context, track_index: int, clip_index: int, parameter_name: str, envelope_data: list) -> str:
     """
-    Set automation for a clip parameter.
+    Insert ascending automation steps for a clip parameter, ending at the loop end.
 
     Parameters:
     - track_index: The index of the track
@@ -2600,7 +2585,7 @@ def clear_clip_automation(ctx: Context, track_index: int, clip_index: int, param
 @mcp.tool()
 def create_group_track(ctx: Context, track_indices: list, name: str = "Group") -> str:
     """
-    Create a group track containing the specified tracks.
+    Explain how to group tracks manually. Live exposes group membership as read-only.
 
     Parameters:
     - track_indices: List of track indices to group
@@ -2819,6 +2804,14 @@ def commit_groove(ctx: Context, track_index: int, clip_index: int) -> str:
     except Exception as e:
         logger.error(f"Error committing groove: {str(e)}")
         return f"Error committing groove: {str(e)}"
+
+def _call_live(command: str, **params) -> str:
+    result = get_ableton_connection().send_command(command, params)
+    return json.dumps(result)
+
+
+register_live_tools(mcp, _call_live)
+
 
 # Main execution
 def main():

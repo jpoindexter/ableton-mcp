@@ -6,6 +6,7 @@ import threading
 import time
 import traceback
 import queue
+import math
 import os
 
 # Constants for socket communication (can be overridden via environment)
@@ -245,6 +246,9 @@ class AbletonMCP(ControlSurface):
         }
         
         try:
+            for key, value in params.items():
+                if key.endswith("_index") and (type(value) is not int or value < 0):
+                    raise ValueError(key + " must be a non-negative integer")
             # Route the command to the appropriate handler
             if command_type == "health_check":
                 response["result"] = self._health_check()
@@ -564,11 +568,13 @@ class AbletonMCP(ControlSurface):
                                  "set_track_mute", "set_track_solo", "set_track_arm",
                                  "set_track_volume", "set_track_pan",
                                  "delete_track", "duplicate_track", "set_track_color",
-                                 "create_clip", "delete_clip", "add_notes_to_clip", "set_clip_name",
+                                 "create_clip", "create_audio_clip", "delete_clip", "add_notes_to_clip", "set_clip_name",
                                  "duplicate_clip", "set_clip_color", "set_clip_loop",
                                  "remove_notes", "remove_all_notes", "transpose_notes",
                                  "set_tempo", "fire_clip", "stop_clip",
                                  "start_playback", "stop_playback", "load_browser_item",
+                                 "load_instrument_or_effect", "load_browser_item_to_return",
+                                 "set_master_volume", "set_master_pan",
                                  "set_device_parameter", "toggle_device", "delete_device",
                                  "create_scene", "delete_scene", "fire_scene", "stop_scene",
                                  "set_scene_name", "set_scene_color", "duplicate_scene",
@@ -696,6 +702,8 @@ class AbletonMCP(ControlSurface):
                             clip_index = params.get("clip_index", 0)
                             length = params.get("length", 4.0)
                             result = self._create_clip(track_index, clip_index, length)
+                        elif command_type == "create_audio_clip":
+                            result = self._create_audio_clip(params["track_index"], params["clip_index"], params["path"])
                         elif command_type == "delete_clip":
                             track_index = params.get("track_index", 0)
                             clip_index = params.get("clip_index", 0)
@@ -733,6 +741,12 @@ class AbletonMCP(ControlSurface):
                             track_index = params.get("track_index", 0)
                             item_uri = params.get("item_uri", "")
                             result = self._load_browser_item(track_index, item_uri)
+                        elif command_type == "load_browser_item_to_return":
+                            result = self._load_browser_item_to_return(params["return_index"], params["item_uri"])
+                        elif command_type == "set_master_volume":
+                            result = self._set_master_volume(params.get("volume", 0.85))
+                        elif command_type == "set_master_pan":
+                            result = self._set_master_pan(params.get("pan", 0.0))
                         elif command_type == "set_device_parameter":
                             track_index = params.get("track_index", 0)
                             device_index = params.get("device_index", 0)
@@ -1320,7 +1334,7 @@ class AbletonMCP(ControlSurface):
                         elif command_type == "set_clip_notes":
                             track_index = params.get("track_index", 0)
                             clip_index = params.get("clip_index", 0)
-                            notes = params.get("notes", [])
+                            notes = params["notes"]
                             result = self._set_clip_notes(track_index, clip_index, notes)
                         elif command_type == "move_clip_notes":
                             track_index = params.get("track_index", 0)
@@ -1332,6 +1346,9 @@ class AbletonMCP(ControlSurface):
                         elif command_type == "scrub_by":
                             delta = params.get("delta", 0)
                             result = self._scrub_by(delta)
+
+                        else:
+                            raise ValueError("Unhandled command: " + command_type)
 
                         # Put the result in the queue
                         response_queue.put({"status": "success", "result": result})
@@ -1387,20 +1404,8 @@ class AbletonMCP(ControlSurface):
                 query = params.get("query", "")
                 category = params.get("category", "all")
                 response["result"] = self._search_browser(query, category)
-            # Master track commands
-            elif command_type == "set_master_volume":
-                volume = params.get("volume", 0.85)
-                response["result"] = self._set_master_volume(volume)
-            elif command_type == "set_master_pan":
-                pan = params.get("pan", 0.0)
-                response["result"] = self._set_master_pan(pan)
             elif command_type == "get_master_info":
                 response["result"] = self._get_master_info()
-            # Return track commands
-            elif command_type == "load_browser_item_to_return":
-                return_index = params.get("return_index", 0)
-                item_uri = params.get("item_uri", "")
-                response["result"] = self._load_browser_item_to_return(return_index, item_uri)
             else:
                 response["status"] = "error"
                 response["message"] = f"Unknown command: {command_type}. Available commands include: get_session_info, get_track_info, set_track_volume, set_track_pan, create_clip, add_notes_to_clip, fire_scene, load_browser_item, etc."
@@ -1519,26 +1524,34 @@ class AbletonMCP(ControlSurface):
     # Browser Methods
     # =====================================================
 
+    @staticmethod
+    def _browser_roots(browser):
+        names = ("instruments", "sounds", "drums", "audio_effects", "midi_effects",
+                 "plugins", "samples", "packs")
+        return {name: getattr(browser, name) for name in names if hasattr(browser, name)}
+
+    def _get_browser_categories(self, category_type):
+        roots = self._browser_roots(self.application().browser)
+        if category_type != "all" and category_type not in roots:
+            raise ValueError("Unknown category: " + category_type)
+        return {"categories": [key for key in roots if category_type in ("all", key)]}
+
+    def _get_browser_items(self, path, item_type):
+        result = self.get_browser_items_at_path(path)
+        if item_type != "all":
+            if item_type not in ("folder", "device", "loadable"):
+                raise ValueError("Unknown item type: " + item_type)
+            result["items"] = [item for item in result["items"] if item.get("is_" + item_type)]
+        result["item_count"] = len(result["items"])
+        return result
+
     def _browse_path(self, path_list):
         """Navigate browser by path list e.g. ['Sounds', 'Bass', 'Sub Bass']"""
         try:
             app = self.application()
             browser = app.browser
 
-            # Map category names to browser attributes (case-insensitive)
-            category_map = {
-                "instruments": browser.instruments,
-                "sounds": browser.sounds,
-                "drums": browser.drums,
-                "audio_effects": browser.audio_effects,
-                "midi_effects": browser.midi_effects,
-            }
-
-            # Add samples and packs if available
-            if hasattr(browser, 'samples'):
-                category_map["samples"] = browser.samples
-            if hasattr(browser, 'packs'):
-                category_map["packs"] = browser.packs
+            category_map = self._browser_roots(browser)
 
             if not path_list:
                 # Return available categories
@@ -1636,28 +1649,14 @@ class AbletonMCP(ControlSurface):
             results = []
             query_lower = query.lower()
 
-            # Determine which categories to search
-            categories_to_search = []
+            roots = self._browser_roots(browser)
             if category == "all":
-                categories_to_search = [
-                    ("instruments", browser.instruments),
-                    ("sounds", browser.sounds),
-                    ("drums", browser.drums),
-                    ("audio_effects", browser.audio_effects),
-                    ("midi_effects", browser.midi_effects)
-                ]
-            elif category == "instruments":
-                categories_to_search = [("instruments", browser.instruments)]
-            elif category == "sounds":
-                categories_to_search = [("sounds", browser.sounds)]
-            elif category == "drums":
-                categories_to_search = [("drums", browser.drums)]
-            elif category == "audio_effects":
-                categories_to_search = [("audio_effects", browser.audio_effects)]
-            elif category == "midi_effects":
-                categories_to_search = [("midi_effects", browser.midi_effects)]
+                categories_to_search = [(key, root) for key, root in roots.items()
+                                        if key not in ("samples", "packs")]
+            elif category in roots:
+                categories_to_search = [(category, roots[category])]
             else:
-                return {"error": "Unknown category: {0}".format(category)}
+                raise ValueError("Unknown category: " + category)
 
             def search_recursive(item, cat_name, depth=0):
                 if depth > 4:  # Limit depth for performance
@@ -1773,12 +1772,14 @@ class AbletonMCP(ControlSurface):
         try:
             result = {
                 "tempo": self._song.tempo,
+                "scene_count": len(self._song.scenes),
+                "is_playing": self._song.is_playing,
                 "signature_numerator": self._song.signature_numerator,
                 "signature_denominator": self._song.signature_denominator,
                 "track_count": len(self._song.tracks),
                 "return_track_count": len(self._song.return_tracks),
                 "master_track": {
-                    "name": "Master",
+                    "name": self._song.master_track.name,
                     "volume": self._song.master_track.mixer_device.volume.value,
                     "panning": self._song.master_track.mixer_device.panning.value
                 }
@@ -2224,6 +2225,21 @@ class AbletonMCP(ControlSurface):
             self.log_message("Error setting track name: " + str(e))
             raise
     
+    def _create_audio_clip(self, track_index, clip_index, path):
+        slot = self._validate_clip_slot(track_index, clip_index)
+        if slot.has_clip:
+            raise ValueError("Clip slot is occupied")
+        if not self._song.tracks[track_index].has_audio_input:
+            raise ValueError("Choose an audio track")
+        if not os.path.isabs(path) or not os.path.isfile(path):
+            raise ValueError("Provide an absolute path to an existing audio file")
+        if not hasattr(slot, "create_audio_clip"):
+            raise ValueError("Audio import is unavailable in this Live version")
+        slot.create_audio_clip(path)
+        if not slot.has_clip or not slot.clip.is_audio_clip:
+            raise RuntimeError("Live did not create an audio clip")
+        return self._get_clip_info(track_index, clip_index)
+
     def _create_clip(self, track_index, clip_index, length):
         """Create a new MIDI clip in the specified track and clip slot"""
         try:
@@ -2892,8 +2908,7 @@ class AbletonMCP(ControlSurface):
                 transposed_notes.append((new_pitch, note[1], note[2], note[3], note[4]))
 
             # Clear and set new notes
-            clip.remove_notes(0, 0, clip.length, 128)
-            clip.set_notes(tuple(transposed_notes))
+            self._replace_notes(clip, tuple(transposed_notes))
 
             result = {
                 "transposed": True,
@@ -3333,47 +3348,41 @@ class AbletonMCP(ControlSurface):
             self.log_message("Error getting locators: " + str(e))
             raise
 
-    def _create_locator(self, time, name):
-        """Create a new locator/cue point"""
+    def _toggle_locator(self, position, creating):
+        song = self._song
+        if song.is_playing:
+            raise ValueError("Stop playback before editing locators")
+        if position < 0 or not math.isfinite(position):
+            raise ValueError("Invalid locator position")
+        original = song.current_song_time
         try:
-            if hasattr(self._song, 'set_or_delete_cue'):
-                self._song.set_or_delete_cue()
-                result = {
-                    "created": True,
-                    "time": time,
-                    "name": name
-                }
-            else:
-                result = {
-                    "created": False,
-                    "error": "Locator creation not available"
-                }
-            return result
-        except Exception as e:
-            self.log_message("Error creating locator: " + str(e))
-            raise
+            song.current_song_time = position
+            if abs(song.current_song_time - position) > 0.0001:
+                raise ValueError("Live could not seek to the requested position")
+            if bool(song.is_cue_point_selected()) == creating:
+                raise ValueError("Locator already exists" if creating else "Locator not found")
+            song.set_or_delete_cue()
+            if bool(song.is_cue_point_selected()) != creating:
+                raise RuntimeError("Live did not apply the locator edit")
+        finally:
+            song.current_song_time = original
+
+    def _create_locator(self, time, name):
+        if any(abs(cue.time - time) < 0.0001 for cue in self._song.cue_points):
+            raise ValueError("Locator already exists")
+        self._toggle_locator(time, True)
+        cue = next(cue for cue in self._song.cue_points if abs(cue.time - time) < 0.0001)
+        if name:
+            cue.name = name
+        return {"created": True, "time": cue.time, "name": cue.name}
 
     def _delete_locator(self, locator_index):
-        """Delete a locator"""
-        try:
-            if hasattr(self._song, 'cue_points') and locator_index < len(self._song.cue_points):
-                cue = self._song.cue_points[locator_index]
-                cue_name = cue.name
-                cue.time = -1  # Setting time to -1 deletes the cue point
-                result = {
-                    "deleted": True,
-                    "locator_index": locator_index,
-                    "name": cue_name
-                }
-            else:
-                result = {
-                    "deleted": False,
-                    "error": "Locator not found"
-                }
-            return result
-        except Exception as e:
-            self.log_message("Error deleting locator: " + str(e))
-            raise
+        if not 0 <= locator_index < len(self._song.cue_points):
+            raise IndexError("Locator not found")
+        cue = self._song.cue_points[locator_index]
+        name = cue.name
+        self._toggle_locator(cue.time, False)
+        return {"deleted": True, "locator_index": locator_index, "name": name}
 
     # ==================== INPUT/OUTPUT ROUTING ====================
 
@@ -3458,53 +3467,42 @@ class AbletonMCP(ControlSurface):
             raise
 
     def _set_track_input_routing(self, track_index, routing_type, routing_channel):
-        """Set the input routing of a track"""
-        try:
-            if track_index < 0 or track_index >= len(self._song.tracks):
-                raise IndexError("Track index out of range")
-
-            track = self._song.tracks[track_index]
-
-            # Find and set the routing type
-            if hasattr(track, 'available_input_routing_types'):
-                for rt in track.available_input_routing_types:
-                    rt_name = str(rt.display_name) if hasattr(rt, 'display_name') else str(rt)
-                    if rt_name.lower() == routing_type.lower():
-                        track.input_routing_type = rt
-                        break
-
-            result = {
-                "track_index": track_index,
-                "input_routing_type": str(track.input_routing_type.display_name) if hasattr(track.input_routing_type, 'display_name') else str(track.input_routing_type)
-            }
-            return result
-        except Exception as e:
-            self.log_message("Error setting track input routing: " + str(e))
-            raise
+        return self._set_routing(track_index, "input", routing_type, routing_channel)
 
     def _set_track_output_routing(self, track_index, routing_type, routing_channel):
-        """Set the output routing of a track"""
+        return self._set_routing(track_index, "output", routing_type, routing_channel)
+
+    def _set_routing(self, track_index, direction, routing_type, routing_channel):
+        track = self._validate_track_index(track_index)
+        type_key = direction + "_routing_type"
+        channel_key = direction + "_routing_channel"
+
+        def find_route(key, name):
+            matches = [route for route in getattr(track, "available_" + key + "s")
+                       if route.display_name.lower() == name.lower()]
+            if len(matches) != 1:
+                raise ValueError("Unknown or ambiguous " + key + ": " + name)
+            return matches[0]
+
+        previous_type = getattr(track, type_key)
+        previous_channel = getattr(track, channel_key, None)
+        target = find_route(type_key, routing_type)
         try:
-            if track_index < 0 or track_index >= len(self._song.tracks):
-                raise IndexError("Track index out of range")
-
-            track = self._song.tracks[track_index]
-
-            # Find and set the routing type
-            if hasattr(track, 'available_output_routing_types'):
-                for rt in track.available_output_routing_types:
-                    rt_name = str(rt.display_name) if hasattr(rt, 'display_name') else str(rt)
-                    if rt_name.lower() == routing_type.lower():
-                        track.output_routing_type = rt
-                        break
-
-            result = {
-                "track_index": track_index,
-                "output_routing_type": str(track.output_routing_type.display_name) if hasattr(track.output_routing_type, 'display_name') else str(track.output_routing_type)
-            }
+            setattr(track, type_key, target)
+            if routing_channel:
+                setattr(track, channel_key, find_route(channel_key, routing_channel))
+            result = {"track_index": track_index, type_key: getattr(track, type_key).display_name}
+            if routing_channel:
+                result[channel_key] = getattr(track, channel_key).display_name
+                if result[channel_key].lower() != routing_channel.lower():
+                    raise RuntimeError("Live rejected the channel")
+            if result[type_key].lower() != routing_type.lower():
+                raise RuntimeError("Live rejected the routing type")
             return result
-        except Exception as e:
-            self.log_message("Error setting track output routing: " + str(e))
+        except Exception:
+            setattr(track, type_key, previous_type)
+            if previous_channel is not None:
+                setattr(track, channel_key, previous_channel)
             raise
 
     # ==================== PERFORMANCE & SESSION ====================
@@ -3651,8 +3649,7 @@ class AbletonMCP(ControlSurface):
                 quantized_notes.append((pitch, quantized_start, duration, velocity, mute))
 
             # Set quantized notes
-            clip.remove_notes(0, 0, clip.length, 128)
-            clip.set_notes(tuple(quantized_notes))
+            self._replace_notes(clip, tuple(quantized_notes))
 
             result = {
                 "quantized": True,
@@ -3702,8 +3699,7 @@ class AbletonMCP(ControlSurface):
                 humanized_notes.append((pitch, new_start, duration, velocity, mute))
 
             # Set humanized notes
-            clip.remove_notes(0, 0, clip.length, 128)
-            clip.set_notes(tuple(humanized_notes))
+            self._replace_notes(clip, tuple(humanized_notes))
 
             result = {
                 "humanized": True,
@@ -3753,8 +3749,7 @@ class AbletonMCP(ControlSurface):
                 humanized_notes.append((pitch, start, duration, new_velocity, mute))
 
             # Set humanized notes
-            clip.remove_notes(0, 0, clip.length, 128)
-            clip.set_notes(tuple(humanized_notes))
+            self._replace_notes(clip, tuple(humanized_notes))
 
             result = {
                 "humanized": True,
@@ -3786,9 +3781,6 @@ class AbletonMCP(ControlSurface):
                 clip_slot.create_clip(length)
 
             clip = clip_slot.clip
-
-            # Clear existing notes
-            clip.remove_notes(0, 0, clip.length, 128)
 
             # Drum mappings (General MIDI)
             KICK = 36
@@ -3864,7 +3856,7 @@ class AbletonMCP(ControlSurface):
                         notes.append((CLOSED_HH, beat + random.random() * 0.5, 0.25, random.randint(60, 90), False))
 
             # Set the notes
-            clip.set_notes(tuple(notes))
+            self._replace_notes(clip, tuple(notes))
 
             result = {
                 "generated": True,
@@ -3897,9 +3889,6 @@ class AbletonMCP(ControlSurface):
                 clip_slot.create_clip(length)
 
             clip = clip_slot.clip
-
-            # Clear existing notes
-            clip.remove_notes(0, 0, clip.length, 128)
 
             # Get scale notes
             scales = {
@@ -3938,7 +3927,7 @@ class AbletonMCP(ControlSurface):
                     notes.append((note, beat + 0.5, 0.25, random.randint(70, 90), False))
 
             # Set the notes
-            clip.set_notes(tuple(notes))
+            self._replace_notes(clip, tuple(notes))
 
             result = {
                 "generated": True,
@@ -4077,197 +4066,64 @@ class AbletonMCP(ControlSurface):
     # Clip Automation
     # =========================================================================
 
+    def _automation_target(self, track_index, clip_index, parameter_name):
+        slot = self._validate_clip_slot(track_index, clip_index)
+        if not slot.has_clip:
+            raise ValueError("No clip in slot")
+        track = self._song.tracks[track_index]
+        key = parameter_name.lower()
+        if key in ("pan", "panning", "volume"):
+            attr = "volume" if key == "volume" else "panning"
+            return slot.clip, getattr(track.mixer_device, attr), "Mixer"
+        for device in track.devices:
+            for param in device.parameters:
+                if param.name.lower() == key:
+                    return slot.clip, param, device.name
+        raise ValueError("Parameter not found: " + parameter_name)
+
     def _get_clip_automation(self, track_index, clip_index, parameter_name):
-        """Get automation envelope data for a clip parameter"""
-        try:
-            clip_slot = self._validate_clip_slot(track_index, clip_index)
-            if not clip_slot.has_clip:
-                raise ValueError("No clip in slot")
-
-            clip = clip_slot.clip
-            track = self._song.tracks[track_index]
-
-            # Find the parameter
-            param = None
-            device_name = None
-            for device in track.devices:
-                for p in device.parameters:
-                    if p.name.lower() == parameter_name.lower():
-                        param = p
-                        device_name = device.name
-                        break
-                if param:
-                    break
-
-            if not param:
-                return {
-                    "error": "Parameter not found: " + parameter_name,
-                    "available_parameters": [p.name for d in track.devices for p in d.parameters][:20]
-                }
-
-            # Get envelope if it exists
-            envelope = clip.automation_envelope(param) if hasattr(clip, 'automation_envelope') else None
-
-            if not envelope:
-                return {
-                    "track_index": track_index,
-                    "clip_index": clip_index,
-                    "parameter_name": parameter_name,
-                    "device_name": device_name,
-                    "has_automation": False,
-                    "envelope_data": []
-                }
-
-            # Read envelope points (simplified - actual implementation would read breakpoints)
-            return {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "parameter_name": parameter_name,
-                "device_name": device_name,
-                "has_automation": True,
-                "parameter_min": param.min,
-                "parameter_max": param.max,
-                "parameter_value": param.value
-            }
-        except Exception as e:
-            self.log_message("Error getting clip automation: " + str(e))
-            raise
+        clip, param, device = self._automation_target(track_index, clip_index, parameter_name)
+        envelope = clip.automation_envelope(param)
+        result = {"track_index": track_index, "clip_index": clip_index,
+                  "parameter_name": parameter_name, "device_name": device,
+                  "has_automation": envelope is not None, "parameter_min": param.min,
+                  "parameter_max": param.max, "parameter_value": param.value}
+        if envelope is None:
+            result["envelope_data"] = []
+        return result
 
     def _set_clip_automation(self, track_index, clip_index, parameter_name, envelope_data):
-        """Set automation envelope for a clip parameter"""
-        try:
-            clip_slot = self._validate_clip_slot(track_index, clip_index)
-            if not clip_slot.has_clip:
-                raise ValueError("No clip in slot")
-
-            clip = clip_slot.clip
-            track = self._song.tracks[track_index]
-
-            # Find the parameter
-            param = None
-            for device in track.devices:
-                for p in device.parameters:
-                    if p.name.lower() == parameter_name.lower():
-                        param = p
-                        break
-                if param:
-                    break
-
-            if not param:
-                raise ValueError("Parameter not found: " + parameter_name)
-
-            # Create/get envelope
-            if hasattr(clip, 'create_automation_envelope'):
-                envelope = clip.create_automation_envelope(param)
+        clip, param, _ = self._automation_target(track_index, clip_index, parameter_name)
+        if not envelope_data:
+            raise ValueError("Provide automation points or use clear_clip_automation")
+        points = [(point["time"], point["value"]) for point in envelope_data]
+        for position, value in points:
+            if not math.isfinite(position) or position < 0 or not param.min <= value <= param.max:
+                raise ValueError("Invalid automation time or parameter value")
+        if any(a[0] >= b[0] for a, b in zip(points, points[1:])):
+            raise ValueError("Automation times must be strictly increasing")
+        envelope = clip.automation_envelope(param)
+        if envelope is None:
+            envelope = clip.create_automation_envelope(param)
+        if not hasattr(envelope, "insert_step") and not hasattr(envelope, "insert_value"):
+            raise ValueError("Automation editing is unavailable")
+        for i, (position, value) in enumerate(points):
+            if hasattr(envelope, "insert_step"):
+                end = points[i + 1][0] if i + 1 < len(points) else clip.loop_end
+                envelope.insert_step(position, max(end - position, 0.001), value)
             else:
-                return {"error": "Automation envelopes not supported in this version"}
-
-            # Clear existing and add new points
-            if hasattr(envelope, 'clear'):
-                envelope.clear()
-
-            # Add breakpoints from envelope_data
-            # envelope_data format: [{"time": float, "value": float}, ...]
-            for point in envelope_data:
-                time = point.get("time", 0)
-                value = point.get("value", param.value)
-                if hasattr(envelope, 'insert_value'):
-                    envelope.insert_value(time, value)
-
-            return {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "parameter_name": parameter_name,
-                "points_added": len(envelope_data)
-            }
-        except Exception as e:
-            self.log_message("Error setting clip automation: " + str(e))
-            raise
+                envelope.insert_value(position, value)
+        return {"track_index": track_index, "clip_index": clip_index,
+                "parameter_name": parameter_name, "points_added": len(points)}
 
     def _clear_clip_automation(self, track_index, clip_index, parameter_name):
-        """Clear automation for a clip parameter"""
-        try:
-            clip_slot = self._validate_clip_slot(track_index, clip_index)
-            if not clip_slot.has_clip:
-                raise ValueError("No clip in slot")
-
-            clip = clip_slot.clip
-            track = self._song.tracks[track_index]
-
-            # Find the parameter
-            param = None
-            for device in track.devices:
-                for p in device.parameters:
-                    if p.name.lower() == parameter_name.lower():
-                        param = p
-                        break
-                if param:
-                    break
-
-            if not param:
-                raise ValueError("Parameter not found: " + parameter_name)
-
-            # Clear envelope
-            if hasattr(clip, 'clear_automation_envelope'):
-                clip.clear_automation_envelope(param)
-
-            return {
-                "track_index": track_index,
-                "clip_index": clip_index,
-                "parameter_name": parameter_name,
-                "cleared": True
-            }
-        except Exception as e:
-            self.log_message("Error clearing clip automation: " + str(e))
-            raise
-
-    # =========================================================================
-    # Group Tracks
-    # =========================================================================
+        clip, param, _ = self._automation_target(track_index, clip_index, parameter_name)
+        clip.clear_envelope(param)
+        return {"success": True, "parameter": parameter_name}
 
     def _create_group_track(self, track_indices, name):
-        """Create a group track containing the specified tracks"""
-        try:
-            if not track_indices:
-                raise ValueError("No tracks specified for grouping")
-
-            # Validate all track indices
-            for idx in track_indices:
-                if idx < 0 or idx >= len(self._song.tracks):
-                    raise IndexError("Track index {0} out of range".format(idx))
-
-            # Sort indices in descending order for proper grouping
-            sorted_indices = sorted(track_indices, reverse=True)
-
-            # Select the tracks
-            for idx in sorted_indices:
-                self._song.tracks[idx].is_grouped = True
-
-            # Create group - this may require using Live's grouping functionality
-            # In Ableton's API, tracks can be grouped by setting is_part_of_selection
-            # and using the song's create_group_track method if available
-
-            if hasattr(self._song, 'create_group_track'):
-                # Select the tracks first
-                self._song.view.selected_track = self._song.tracks[sorted_indices[0]]
-                group_track = self._song.create_group_track(sorted_indices[0])
-                if name:
-                    group_track.name = name
-
-                return {
-                    "created": True,
-                    "group_track_index": list(self._song.tracks).index(group_track),
-                    "grouped_tracks": track_indices,
-                    "name": name
-                }
-            else:
-                return {
-                    "error": "Group track creation not supported in this Ableton version",
-                    "note": "Try selecting tracks manually and using Cmd+G"
-                }
-        except Exception as e:
-            self.log_message("Error creating group track: " + str(e))
-            raise
+        # The Live API exposes group membership as read-only.
+        raise ValueError("Group tracks in Live with Cmd+G (Mac) or Ctrl+G (Windows)")
 
     def _ungroup_tracks(self, group_track_index):
         """Ungroup a group track"""
@@ -4474,9 +4330,12 @@ class AbletonMCP(ControlSurface):
             if chain_index < 0 or chain_index >= len(device.chains):
                 raise IndexError("Chain index out of range")
 
-            # Select the chain
-            if hasattr(device, 'view') and hasattr(device.view, 'selected_chain_index'):
+            if hasattr(device.view, "selected_chain"):
+                device.view.selected_chain = device.chains[chain_index]
+            elif hasattr(device.view, "selected_chain_index"):
                 device.view.selected_chain_index = chain_index
+            else:
+                raise ValueError("Rack chain selection is unavailable")
 
             return {
                 "track_index": track_index,
@@ -4556,10 +4415,9 @@ class AbletonMCP(ControlSurface):
 
             clip = clip_slot.clip
 
-            # Commit groove (make it permanent)
-            if hasattr(clip, 'quantize'):
-                # This will apply the groove permanently
-                clip.quantize(0.125, 1.0)  # Quantize to 32nd notes with full strength
+            if not hasattr(clip, "commit_groove"):
+                raise ValueError("Commit the groove in Live. This version lacks commit_groove")
+            clip.commit_groove()
 
             return {
                 "track_index": track_index,
@@ -4603,24 +4461,12 @@ class AbletonMCP(ControlSurface):
                 # Parse the path and navigate to the specified item
                 path_parts = path.split("/")
                 
-                # Determine the root based on the first part
-                current_item = None
-                if path_parts[0].lower() == "nstruments":
+                roots = self._browser_roots(app.browser)
+                current_item = roots.get(path_parts[0].lower().replace(" ", "_"))
+                if current_item is None:
                     current_item = app.browser.instruments
-                elif path_parts[0].lower() == "sounds":
-                    current_item = app.browser.sounds
-                elif path_parts[0].lower() == "drums":
-                    current_item = app.browser.drums
-                elif path_parts[0].lower() == "audio_effects":
-                    current_item = app.browser.audio_effects
-                elif path_parts[0].lower() == "midi_effects":
-                    current_item = app.browser.midi_effects
-                else:
-                    # Default to instruments if not specified
-                    current_item = app.browser.instruments
-                    # Don't skip the first part in this case
-                    path_parts = ["instruments"] + path_parts
-                
+                    path_parts.insert(0, "instruments")
+
                 # Navigate through the path
                 for i in range(1, len(path_parts)):
                     part = path_parts[i]
@@ -4657,40 +4503,8 @@ class AbletonMCP(ControlSurface):
     
     
     def _load_browser_item(self, track_index, item_uri):
-        """Load a browser item onto a track by its URI"""
-        try:
-            if track_index < 0 or track_index >= len(self._song.tracks):
-                raise IndexError("Track index out of range")
-            
-            track = self._song.tracks[track_index]
-            
-            # Access the application's browser instance instead of creating a new one
-            app = self.application()
-            
-            # Find the browser item by URI
-            item = self._find_browser_item_by_uri(app.browser, item_uri)
-            
-            if not item:
-                raise ValueError("Browser item with URI '{0}' not found".format(item_uri))
-            
-            # Select the track
-            self._song.view.selected_track = track
-            
-            # Load the item
-            app.browser.load_item(item)
-            
-            result = {
-                "loaded": True,
-                "item_name": item.name,
-                "track_name": track.name,
-                "uri": item_uri
-            }
-            return result
-        except Exception as e:
-            self.log_message("Error loading browser item: {0}".format(str(e)))
-            self.log_message(traceback.format_exc())
-            raise
-    
+        return self._load_instrument_or_effect(track_index, item_uri)
+
     def _find_browser_item_by_uri(self, browser_or_item, uri, max_depth=10, current_depth=0):
         """Find a browser item by its URI"""
         try:
@@ -4704,16 +4518,10 @@ class AbletonMCP(ControlSurface):
             
             # Check if this is a browser with root categories
             if hasattr(browser_or_item, 'instruments'):
-                # Check all main categories
-                categories = [
-                    browser_or_item.instruments,
-                    browser_or_item.sounds,
-                    browser_or_item.drums,
-                    browser_or_item.audio_effects,
-                    browser_or_item.midi_effects
-                ]
-                
-                for category in categories:
+                roots = self._browser_roots(browser_or_item)
+                if uri.lower().startswith("query:plugins") and "plugins" in roots:
+                    roots = {"plugins": roots["plugins"]}
+                for category in roots.values():
                     item = self._find_browser_item_by_uri(category, uri, max_depth, current_depth + 1)
                     if item:
                         return item
@@ -5240,45 +5048,6 @@ class AbletonMCP(ControlSurface):
             self.log_message("Error deleting warp marker: " + str(e))
             return {"error": str(e)}
 
-    def _clear_clip_automation(self, track_index, clip_index, parameter_name):
-        """Clear automation envelope for a parameter in a clip"""
-        try:
-            tracks = list(self._song.tracks)
-            if track_index >= len(tracks):
-                return {"error": "Track index out of range"}
-            track = tracks[track_index]
-            clip_slots = list(track.clip_slots)
-            if clip_index >= len(clip_slots):
-                return {"error": "Clip index out of range"}
-            clip_slot = clip_slots[clip_index]
-            if not clip_slot.has_clip:
-                return {"error": "No clip in slot"}
-            clip = clip_slot.clip
-
-            # Find the parameter
-            # First check track mixer parameters
-            mixer = track.mixer_device
-            param = None
-            if parameter_name.lower() == "volume":
-                param = mixer.volume
-            elif parameter_name.lower() == "pan" or parameter_name.lower() == "panning":
-                param = mixer.panning
-
-            if param is None:
-                return {"error": "Parameter '{0}' not found".format(parameter_name)}
-
-            # Clear the automation
-            clip.clear_envelope(param)
-
-            return {"success": True, "parameter": parameter_name}
-        except Exception as e:
-            self.log_message("Error clearing clip automation: " + str(e))
-            return {"error": str(e)}
-
-    # ============================================================================
-    # TIER 1: Critical Missing LOM Features for 100% Coverage
-    # ============================================================================
-
     def _get_clip_launch_mode(self, track_index, clip_index):
         """Get the launch mode of a clip (retrigger, gate, toggle, repeat)"""
         try:
@@ -5488,12 +5257,12 @@ class AbletonMCP(ControlSurface):
             return {"error": str(e)}
 
     def _set_crossfader(self, value):
-        """Set the master crossfader value (0.0 to 1.0)"""
+        """Set the master crossfader value within its native range"""
         try:
             master = self._song.master_track
             crossfader = master.mixer_device.crossfader if hasattr(master.mixer_device, 'crossfader') else None
             if crossfader:
-                crossfader.value = max(0.0, min(1.0, value))
+                crossfader.value = max(crossfader.min, min(crossfader.max, value))
                 return {"success": True, "value": crossfader.value}
             return {"error": "Crossfader not available"}
         except Exception as e:
@@ -5547,9 +5316,9 @@ class AbletonMCP(ControlSurface):
             track = tracks[track_index]
 
             result = {}
-            if hasattr(track, 'output_meter_left'):
+            if track.has_audio_output and hasattr(track, 'output_meter_left'):
                 result["output_meter_left"] = track.output_meter_left
-            if hasattr(track, 'output_meter_right'):
+            if track.has_audio_output and hasattr(track, 'output_meter_right'):
                 result["output_meter_right"] = track.output_meter_right
             if hasattr(track, 'output_meter_level'):
                 result["output_meter_level"] = track.output_meter_level
@@ -6084,7 +5853,7 @@ class AbletonMCP(ControlSurface):
     def _set_groove_amount(self, amount):
         """Set global groove amount"""
         try:
-            self._song.groove_amount = max(0.0, min(1.0, amount))
+            self._song.groove_amount = amount
             return {"success": True}
         except Exception as e:
             return {"error": str(e)}
@@ -6166,7 +5935,7 @@ class AbletonMCP(ControlSurface):
             track = list(self._song.tracks)[track_index]
             return {
                 "is_foldable": track.is_foldable if hasattr(track, 'is_foldable') else False,
-                "fold_state": track.fold_state if hasattr(track, 'fold_state') else None
+                "fold_state": track.fold_state if track.is_foldable else None
             }
         except Exception as e:
             return {"error": str(e)}
@@ -6484,10 +6253,10 @@ class AbletonMCP(ControlSurface):
             clip = list(self._song.tracks)[track_index].clip_slots[clip_index].clip
             if clip.is_midi_clip:
                 return {"error": "MIDI clips don't have fades"}
-            if hasattr(clip, 'fade_in_start'):
-                clip.fade_in_start = start
-            if hasattr(clip, 'fade_in_end'):
-                clip.fade_in_end = end
+            if not hasattr(clip, "fade_in_start") or not hasattr(clip, "fade_in_end"):
+                raise ValueError("Clip fade editing is unavailable")
+            clip.fade_in_start = start
+            clip.fade_in_end = end
             return {"success": True}
         except Exception as e:
             return {"error": str(e)}
@@ -6498,10 +6267,10 @@ class AbletonMCP(ControlSurface):
             clip = list(self._song.tracks)[track_index].clip_slots[clip_index].clip
             if clip.is_midi_clip:
                 return {"error": "MIDI clips don't have fades"}
-            if hasattr(clip, 'fade_out_start'):
-                clip.fade_out_start = start
-            if hasattr(clip, 'fade_out_end'):
-                clip.fade_out_end = end
+            if not hasattr(clip, "fade_out_start") or not hasattr(clip, "fade_out_end"):
+                raise ValueError("Clip fade editing is unavailable")
+            clip.fade_out_start = start
+            clip.fade_out_end = end
             return {"success": True}
         except Exception as e:
             return {"error": str(e)}
@@ -6522,8 +6291,9 @@ class AbletonMCP(ControlSurface):
         """Set clip start time"""
         try:
             clip = list(self._song.tracks)[track_index].clip_slots[clip_index].clip
-            if hasattr(clip, 'start_time'):
-                clip.start_time = time
+            if not hasattr(clip, "start_time"):
+                raise ValueError("Clip start time is unavailable")
+            clip.start_time = time
             return {"success": True}
         except Exception as e:
             return {"error": str(e)}
@@ -6540,8 +6310,9 @@ class AbletonMCP(ControlSurface):
         """Set clip end time"""
         try:
             clip = list(self._song.tracks)[track_index].clip_slots[clip_index].clip
-            if hasattr(clip, 'end_time'):
-                clip.end_time = time
+            if not hasattr(clip, "end_time"):
+                raise ValueError("Clip end time is unavailable")
+            clip.end_time = time
             return {"success": True}
         except Exception as e:
             return {"error": str(e)}
@@ -6677,7 +6448,7 @@ class AbletonMCP(ControlSurface):
             notes = clip.get_notes(start_time, pitch_start, end_time - start_time, pitch_end - pitch_start + 1)
             return {
                 "notes": [
-                    {"pitch": n[0], "start": n[1], "duration": n[2], "velocity": n[3], "mute": n[4]}
+                    {"pitch": n[0], "start": n[1], "start_time": n[1], "duration": n[2], "velocity": n[3], "mute": n[4]}
                     for n in notes
                 ],
                 "count": len(notes)
@@ -6842,8 +6613,13 @@ class AbletonMCP(ControlSurface):
             clip = list(self._song.tracks)[track_index].clip_slots[clip_index].clip
             if not clip.is_midi_clip:
                 return {"error": "Not a MIDI clip"}
-            # quantize_to: 0.25 = 1/16, 0.5 = 1/8, 1.0 = 1/4, etc.
-            clip.quantize(quantize_to, amount)
+            if quantize_to <= 0 or not 0 <= amount <= 1:
+                raise ValueError("Invalid quantization grid or amount")
+            notes = clip.get_notes_extended(0, 128, 0, clip.length)
+            for note in notes:
+                target = round(note.start_time / quantize_to) * quantize_to
+                note.start_time += (target - note.start_time) * amount
+            clip.apply_note_modifications(notes)
             return {"success": True}
         except Exception as e:
             return {"error": str(e)}
@@ -6880,20 +6656,32 @@ class AbletonMCP(ControlSurface):
     # SET CLIP NOTES (replace all)
     # ========================================================================
 
+    @staticmethod
+    def _replace_notes(clip, notes):
+        clip.select_all_notes()
+        try:
+            clip.replace_selected_notes(notes)
+        finally:
+            clip.deselect_all_notes()
+
     def _set_clip_notes(self, track_index, clip_index, notes):
         """Replace all notes in clip"""
         try:
             clip = list(self._song.tracks)[track_index].clip_slots[clip_index].clip
             if not clip.is_midi_clip:
                 return {"error": "Not a MIDI clip"}
-            # Remove existing
-            clip.remove_notes(0, 0, clip.length, 128)
-            # Add new
+            # Build and validate the entire replacement before touching the clip.
             note_tuples = tuple(
                 (n['pitch'], n['start_time'], n['duration'], n['velocity'], n.get('mute', False))
                 for n in notes
             )
-            clip.set_notes(note_tuples)
+            for pitch, start, duration, velocity, mute in note_tuples:
+                if not (type(pitch) is int and 0 <= pitch <= 127 and
+                        type(velocity) is int and 1 <= velocity <= 127 and
+                        math.isfinite(start) and start >= 0 and math.isfinite(duration) and
+                        duration > 0 and isinstance(mute, bool)):
+                    raise ValueError("Invalid MIDI note")
+            self._replace_notes(clip, note_tuples)
             return {"success": True, "count": len(notes)}
         except Exception as e:
             return {"error": str(e)}
@@ -6937,18 +6725,29 @@ class AbletonMCP(ControlSurface):
                 return {"error": "Not a MIDI clip"}
             if end_time is None:
                 end_time = clip.length
-            # Get notes in range
-            notes = clip.get_notes(start_time, pitch_start, end_time - start_time, pitch_end - pitch_start + 1)
-            if not notes:
-                return {"moved": 0}
-            # Remove old
-            clip.remove_notes(start_time, pitch_start, end_time - start_time, pitch_end - pitch_start + 1)
-            # Add shifted
-            new_notes = tuple(
-                (max(0, min(127, n[0] + pitch_delta)), max(0, n[1] + time_delta), n[2], n[3], n[4])
-                for n in notes
-            )
-            clip.set_notes(new_notes)
+            if hasattr(clip, "get_notes_extended"):
+                editable = clip.get_notes_extended(pitch_start, pitch_end - pitch_start + 1,
+                                                   start_time, end_time - start_time)
+                for note in editable:
+                    note.pitch = max(0, min(127, note.pitch + pitch_delta))
+                    note.start_time = max(0, note.start_time + time_delta)
+                if editable:
+                    clip.apply_note_modifications(editable)
+                return {"moved": len(editable)}
+            else:
+                notes = clip.get_notes(start_time, pitch_start, end_time - start_time, pitch_end - pitch_start + 1)
+                if not notes:
+                    return {"moved": 0}
+                new_notes = tuple(
+                    (max(0, min(127, n[0] + pitch_delta)), max(0, n[1] + time_delta), n[2], n[3], n[4])
+                    for n in notes
+                )
+                clip.remove_notes(start_time, pitch_start, end_time - start_time, pitch_end - pitch_start + 1)
+                try:
+                    clip.set_notes(new_notes)
+                except Exception:
+                    clip.set_notes(notes)
+                    raise
             return {"moved": len(notes)}
         except Exception as e:
             return {"error": str(e)}

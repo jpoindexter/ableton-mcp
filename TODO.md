@@ -19,10 +19,10 @@
 ### Testing
 - [ ] Test M4L device with Ollama end-to-end
 - [ ] Test M4L device with OpenAI/Claude/Groq
-- [ ] Add unit tests for new commands
+- [x] Test MCP registration and dispatch for the new commands
 
 ### Documentation
-- [ ] Update README with latest feature count
+- [x] Update README with latest feature count
 - [ ] Add screenshots of M4L device
 
 ## Low Priority

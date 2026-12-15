@@ -1,6 +1,8 @@
 # AbletonMCP Tool Reference
 
-Complete reference for all 80+ tools available in AbletonMCP.
+The [full index](#all-mcp-tools) lists the 261 tools registered by this checkout. The sections below give examples for common operations. Use the connected server's `tools/list` for types, defaults and constraints.
+
+Tracks, scenes, slots and devices use zero-based indices. A clip index identifies a Session View slot on the chosen track. Use `get_all_track_names` and `get_clip_info` to check your target before editing. A registered command may require a particular Live version, device or clip type. Create groups manually in Live with Cmd+G or Ctrl+G.
 
 ## Table of Contents
 
@@ -25,22 +27,18 @@ Complete reference for all 80+ tools available in AbletonMCP.
 
 ### get_session_info
 
-Get current session state including tempo, time signature, tracks, and scenes.
+Call without arguments. Use `get_all_track_names` for the separate track and return lists.
 
-**Parameters:** None
-
-**Returns:**
 ```json
 {
   "tempo": 120.0,
-  "time_signature": [4, 4],
+  "scene_count": 8,
   "is_playing": false,
-  "track_count": 8,
-  "scene_count": 4,
-  "tracks": [
-    {"index": 0, "name": "Drums", "type": "midi"},
-    {"index": 1, "name": "Bass", "type": "midi"}
-  ]
+  "signature_numerator": 4,
+  "signature_denominator": 4,
+  "track_count": 4,
+  "return_track_count": 2,
+  "master_track": {"name": "Main", "volume": 0.85, "panning": 0.0}
 }
 ```
 
@@ -158,11 +156,10 @@ Create a new MIDI track.
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | index | integer | No | Position to insert (-1 for end, default) |
-| name | string | No | Name for the new track |
 
 **Example:**
 ```json
-{"index": -1, "name": "Synth Lead"}
+{"index": -1}
 ```
 
 ---
@@ -175,7 +172,6 @@ Create a new audio track.
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | index | integer | No | Position to insert (-1 for end, default) |
-| name | string | No | Name for the new track |
 
 ---
 
@@ -272,30 +268,19 @@ Arm or disarm a track for recording.
 
 ### get_clip_info
 
-Get information about a specific clip.
+Check whether a slot is occupied. An empty slot returns `{"track_index": 0, "clip_index": 0, "has_clip": false}` for the first slot on the first track. Occupied slots include clip type, playback state and loop markers.
 
-**Parameters:**
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| track_index | integer | Yes | Index of the track |
-| clip_index | integer | Yes | Index of the clip slot |
-
-**Returns:**
 ```json
-{
-  "name": "Beat 1",
-  "color": 5,
-  "length": 4.0,
-  "is_playing": false,
-  "is_recording": false,
-  "loop_start": 0.0,
-  "loop_end": 4.0,
-  "looping": true,
-  "note_count": 16
-}
+{"track_index": 0, "clip_index": 0}
 ```
 
----
+### create_audio_clip
+
+Import a file into an empty slot on an audio track. Use an absolute path on the computer running Live. An occupied slot is rejected. Read back the source path with `get_audio_clip_file_path`.
+
+```json
+{"track_index": 3, "clip_index": 7, "path": "/Users/me/Music/take.wav"}
+```
 
 ### create_clip
 
@@ -307,11 +292,10 @@ Create a new MIDI clip.
 | track_index | integer | Yes | Index of the track |
 | clip_index | integer | Yes | Index of the clip slot |
 | length | float | No | Length in beats (default 4.0) |
-| name | string | No | Name for the clip |
 
 **Example:**
 ```json
-{"track_index": 0, "clip_index": 0, "length": 8.0, "name": "Verse"}
+{"track_index": 0, "clip_index": 0, "length": 8.0}
 ```
 
 ---
@@ -330,14 +314,13 @@ Delete a clip.
 
 ### duplicate_clip
 
-Duplicate a clip to another slot.
+Duplicate a clip to the next empty slot on the track.
 
 **Parameters:**
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | track_index | integer | Yes | Index of the track |
 | clip_index | integer | Yes | Index of the source clip |
-| target_index | integer | Yes | Index of the target slot |
 
 ---
 
@@ -478,11 +461,20 @@ Remove specific notes from a clip.
 |------|------|----------|-------------|
 | track_index | integer | Yes | Index of the track |
 | clip_index | integer | Yes | Index of the clip |
-| pitch | integer | No | Pitch to remove (-1 for all pitches) |
-| start_time | float | Yes | Start of time range |
-| end_time | float | Yes | End of time range |
+| from_time | float | No | First beat (default 0) |
+| time_span | float | No | Duration in beats (default 4) |
+| from_pitch | integer | No | First pitch (default 0) |
+| pitch_span | integer | No | Pitch count (default 128) |
 
 ---
+
+### set_clip_notes
+
+Replace all notes in a MIDI clip. Use pitches 0–127, velocities 1–127, nonnegative start times and positive durations in beats. An empty list clears the clip.
+
+```json
+{"track_index": 1, "clip_index": 7, "notes": [{"pitch": 61, "start_time": 0.36, "duration": 0.5, "velocity": 95}]}
+```
 
 ### remove_all_notes
 
@@ -527,7 +519,7 @@ Get information about all scenes.
 {
   "scenes": [
     {"index": 0, "name": "Intro", "color": 10},
-    {"index": 1, "name": "Verse", "color": 15},
+    {"index": 1, "color": 15},
     {"index": 2, "name": "Chorus", "color": 20}
   ]
 }
@@ -543,7 +535,6 @@ Create a new scene.
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | index | integer | No | Position to insert (-1 for end) |
-| name | string | No | Name for the scene |
 
 ---
 
@@ -665,7 +656,6 @@ Enable or disable a device.
 |------|------|----------|-------------|
 | track_index | integer | Yes | Index of the track |
 | device_index | integer | Yes | Index of the device |
-| enabled | boolean | No | True to enable, false to disable (toggles if not specified) |
 
 ---
 
@@ -765,35 +755,19 @@ Set the panning of a return track.
 
 ### get_browser_tree
 
-Navigate the browser hierarchy.
-
-**Parameters:**
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| path | string | No | Path to navigate (empty for root) |
-
----
+Use `category_type` (default `all`) to filter the tree. Call `get_browser_categories` to discover categories. Available plug-in folders depend on Live's settings and installed plug-ins.
 
 ### get_browser_items
 
-Get items in a browser category.
+List a slash-separated browser path. Filter `item_type` by `folder`, `device`, `loadable` or `all`.
 
-**Parameters:**
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| category | string | Yes | Category name (Drums, Instruments, etc.) |
-
----
+```json
+{"path": "plugins", "item_type": "folder"}
+```
 
 ### load_browser_item
 
-Load an item from the browser.
-
-**Parameters:**
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| track_index | integer | Yes | Target track index |
-| uri | string | Yes | Browser item URI |
+Pass `track_index` and the exact `item_uri` of a loadable item. The separate `load_instrument_or_effect` command calls its URI argument `uri`.
 
 ---
 
@@ -821,7 +795,7 @@ Switch to a specific view.
 **Parameters:**
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| view | string | Yes | View name: "Session", "Arrangement", or "Detail" |
+| view_name | string | Yes | View name: "Session", "Arrangement", or "Detail" |
 
 ---
 
@@ -989,7 +963,7 @@ Delete an arrangement locator.
 **Parameters:**
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| index | integer | Yes | Index of the locator to delete |
+| locator_index | integer | Yes | Index of the locator to delete |
 
 ---
 
@@ -1048,7 +1022,7 @@ Set track input.
 |------|------|----------|-------------|
 | track_index | integer | Yes | Index of the track |
 | routing_type | string | Yes | Input type |
-| channel | string | Yes | Input channel |
+| routing_channel | string | No | Input channel |
 
 ---
 
@@ -1061,7 +1035,7 @@ Set track output.
 |------|------|----------|-------------|
 | track_index | integer | Yes | Index of the track |
 | routing_type | string | Yes | Output type |
-| channel | string | Yes | Output channel |
+| routing_channel | string | No | Output channel |
 
 ---
 
@@ -1115,9 +1089,8 @@ Get MIDI note numbers for a scale.
 **Parameters:**
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| root | string | Yes | Root note (C, C#, D, Eb, etc.) |
-| scale_type | string | Yes | Scale type (see below) |
-| octave | integer | No | Starting octave (0-8, default 4) |
+| root | integer | Yes | MIDI note number (60 is middle C) |
+| scale_type | string | No | Scale name (default major) |
 
 **Available Scales:**
 - `major` - Major scale (Ionian)
@@ -1126,7 +1099,7 @@ Get MIDI note numbers for a scale.
 - `phrygian` - Phrygian mode
 - `lydian` - Lydian mode
 - `mixolydian` - Mixolydian mode
-- `aeolian` - Aeolian mode (same as minor)
+- `chromatic` - Chromatic scale
 - `locrian` - Locrian mode
 - `harmonic_minor` - Harmonic minor
 - `melodic_minor` - Melodic minor
@@ -1137,11 +1110,13 @@ Get MIDI note numbers for a scale.
 **Returns:**
 ```json
 {
-  "root": "C",
-  "scale": "minor",
-  "octave": 4,
-  "notes": [60, 62, 63, 65, 67, 68, 70, 72],
-  "note_names": ["C4", "D4", "Eb4", "F4", "G4", "Ab4", "Bb4", "C5"]
+  "root": 60,
+  "root_name": "C",
+  "scale_type": "minor",
+  "intervals": [0, 2, 3, 5, 7, 8, 10],
+  "notes": [0, 2, 3, 5, 7, 8, 10],
+  "note_names": ["C", "D", "D#", "F", "G", "G#", "A#"],
+  "midi_notes_octave": [60, 62, 63, 65, 67, 68, 70]
 }
 ```
 
@@ -1156,8 +1131,7 @@ Quantize notes in a clip to a grid.
 |------|------|----------|-------------|
 | track_index | integer | Yes | Index of the track |
 | clip_index | integer | Yes | Index of the clip |
-| grid_size | float | Yes | Grid size in beats |
-| strength | float | No | Quantize strength 0.0-1.0 (default 1.0) |
+| grid | float | No | Grid size in beats (default 0.25) |
 
 **Grid Size Reference:**
 - 0.125 = 32nd note
@@ -1177,7 +1151,7 @@ Add human-like timing variations to notes.
 |------|------|----------|-------------|
 | track_index | integer | Yes | Index of the track |
 | clip_index | integer | Yes | Index of the clip |
-| amount | float | Yes | Variation amount in beats (e.g., 0.02) |
+| amount | float | No | Variation amount in beats (e.g., 0.02) |
 
 ---
 
@@ -1190,115 +1164,296 @@ Add human-like velocity variations to notes.
 |------|------|----------|-------------|
 | track_index | integer | Yes | Index of the track |
 | clip_index | integer | Yes | Index of the clip |
-| amount | float | Yes | Velocity variation (+/- range, e.g., 10) |
+| amount | float | No | Relative velocity variation (0.1 for ±10%) |
 
 ---
 
 ### generate_drum_pattern
 
-Generate a drum pattern.
+Generate drums directly in a MIDI slot. Styles include `basic`, `house`, `hiphop`, `dnb` and `random`. Both pattern generators create a clip if the slot is empty and replace notes if it is occupied.
 
-**Parameters:**
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| style | string | Yes | Pattern style (see below) |
-| bars | integer | No | Number of bars (default 2) |
-| swing | float | No | Swing amount 0.0-1.0 (default 0) |
-
-**Available Styles:**
-- `basic` - Simple rock/pop beat
-- `house` - Four-on-the-floor house
-- `techno` - Driving techno pattern
-- `hip_hop` - Boom-bap hip-hop
-- `trap` - Modern trap with hi-hat rolls
-- `dnb` - Drum & bass breakbeat
-- `jazz` - Jazz swing pattern
-- `funk` - Funky syncopated groove
-
-**Returns:**
 ```json
-{
-  "style": "house",
-  "bars": 2,
-  "notes": [
-    {"pitch": 36, "start_time": 0.0, "duration": 0.25, "velocity": 100},
-    {"pitch": 38, "start_time": 1.0, "duration": 0.25, "velocity": 90}
-  ]
-}
+{"track_index": 0, "clip_index": 0, "style": "house", "length": 4}
 ```
-
-**Drum Map (General MIDI):**
-- 36 = Kick
-- 38 = Snare
-- 42 = Closed Hi-Hat
-- 46 = Open Hi-Hat
-- 49 = Crash
-
----
 
 ### generate_bassline
 
-Generate a bassline pattern.
+Use a MIDI root and length in beats. Supported scales include `major`, `minor`, `dorian`, `phrygian`, `pentatonic_minor` and `blues`.
 
-**Parameters:**
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| root | string | Yes | Root note (C, D, E, etc.) |
-| scale | string | Yes | Scale type (minor, major, dorian, etc.) |
-| style | string | Yes | Bassline style (see below) |
-| bars | integer | No | Number of bars (default 2) |
-| octave | integer | No | Bass octave (default 2) |
-
-**Available Styles:**
-- `basic` - Simple root note pattern
-- `walking` - Jazz walking bass
-- `synth` - Synth bass with long notes
-- `funk` - Funky syncopated bass
-- `octave` - Octave jumping pattern
-- `arpeggiated` - Arpeggiated pattern
-
-**Returns:**
 ```json
-{
-  "root": "E",
-  "scale": "minor",
-  "style": "funk",
-  "bars": 2,
-  "notes": [
-    {"pitch": 40, "start_time": 0.0, "duration": 0.25, "velocity": 100},
-    {"pitch": 43, "start_time": 0.5, "duration": 0.25, "velocity": 90}
-  ]
-}
+{"track_index": 1, "clip_index": 0, "root": 36, "scale_type": "minor", "length": 8}
 ```
-
----
 
 ## Quick Reference
 
-### Common Workflows
+- **Create a beat** — Find an empty MIDI slot on a track with a drum kit, call `generate_drum_pattern` once, then use `fire_clip` on that slot.
+- **Arrange scenes** — Use `create_scene` followed by `set_scene_name`. Create clips in the corresponding slots and launch with `fire_scene`.
+- **Add an effect** — Look up a loadable effect URI, call `load_instrument_or_effect`, inspect `get_device_parameters` and set a value within its range with `set_device_parameter`.
 
-**Create a beat:**
-```
-1. create_midi_track (name: "Drums")
-2. create_clip (track: 0, clip: 0, length: 4)
-3. generate_drum_pattern (style: "house")
-4. add_notes_to_clip (track: 0, clip: 0, notes: [pattern])
-5. fire_clip (track: 0, clip: 0)
-```
+## All MCP tools
 
-**Build a song structure:**
-```
-1. create_scene (name: "Intro")
-2. create_scene (name: "Verse")
-3. create_scene (name: "Chorus")
-4. create_scene (name: "Outro")
-5. Create clips in each scene
-6. fire_scene to play sections
-```
+Arguments marked `?` are optional in the published schema. Some calls need a combination of arguments, such as a path or URI for `get_browser_item`.
 
-**Add effects:**
-```
-1. load_instrument_or_effect (track: 0, uri: "reverb")
-2. get_device_parameters (track: 0, device: 0)
-3. set_device_parameter (track: 0, device: 0, param: 1, value: 0.5)
+```text
+add_notes_to_clip(track_index, clip_index, notes)
+add_warp_marker(track_index, clip_index, beat_time, sample_time?)
+apply_groove(track_index, clip_index, groove_index)
+browse_path(path)
+capture_midi()
+clear_clip_automation(track_index, clip_index, parameter_name)
+commit_groove(track_index, clip_index)
+continue_playing()
+create_audio_clip(track_index, clip_index, path)
+create_audio_track(index?)
+create_clip(track_index, clip_index, length?)
+create_group_track(track_indices, name?)
+create_locator(time, name?)
+create_midi_track(index?)
+create_return_track()
+create_scene(index?)
+delete_clip(track_index, clip_index)
+delete_device(track_index, device_index)
+delete_locator(locator_index)
+delete_return_track(index)
+delete_scene(scene_index)
+delete_track(track_index)
+delete_warp_marker(track_index, clip_index, beat_time)
+deselect_all_notes(track_index, clip_index)
+duplicate_clip(track_index, clip_index)
+duplicate_clip_loop(track_index, clip_index)
+duplicate_scene(scene_index)
+duplicate_track(track_index)
+fire_clip(track_index, clip_index)
+fire_scene(scene_index)
+flatten_track(track_index)
+focus_view(view_name)
+fold_track(track_index)
+freeze_track(track_index)
+generate_bassline(track_index, clip_index, root?, scale_type?, length?)
+generate_drum_pattern(track_index, clip_index, style?, length?)
+get_all_scenes()
+get_all_track_names()
+get_arrangement_length()
+get_arrangement_overdub()
+get_audio_clip_file_path(track_index, clip_index)
+get_available_inputs(track_index)
+get_available_outputs(track_index)
+get_back_to_arrangement()
+get_browser_categories(category_type?)
+get_browser_children(uri)
+get_browser_item(uri?, path?)
+get_browser_items(path, item_type?)
+get_browser_items_at_path(path)
+get_browser_tree(category_type?)
+get_can_capture_midi()
+get_clip_automation(track_index, clip_index, parameter_name)
+get_clip_color(track_index, clip_index)
+get_clip_end_time(track_index, clip_index)
+get_clip_fades(track_index, clip_index)
+get_clip_follow_action(track_index, clip_index)
+get_clip_gain(track_index, clip_index)
+get_clip_has_envelopes(track_index, clip_index)
+get_clip_info(track_index, clip_index)
+get_clip_is_playing(track_index, clip_index)
+get_clip_launch_mode(track_index, clip_index)
+get_clip_launch_quantization(track_index, clip_index)
+get_clip_loop(track_index, clip_index)
+get_clip_notes(track_index, clip_index)
+get_clip_pitch(track_index, clip_index)
+get_clip_playing_position(track_index, clip_index)
+get_clip_ram_mode(track_index, clip_index)
+get_clip_start_end_markers(track_index, clip_index)
+get_clip_start_time(track_index, clip_index)
+get_clip_trigger_quantization()
+get_clip_velocity_amount(track_index, clip_index)
+get_clip_warp_info(track_index, clip_index)
+get_count_in_duration()
+get_cpu_load()
+get_crossfader()
+get_cue_volume()
+get_current_song_time()
+get_current_view()
+get_detail_clip()
+get_device_by_name(track_index, device_name)
+get_device_parameters(track_index, device_index)
+get_device_view_state(track_index, device_index)
+get_draw_mode()
+get_drum_pad_info(track_index, device_index, pad_index)
+get_drum_rack_pads(track_index, device_index)
+get_exclusive_arm()
+get_exclusive_solo()
+get_follow_mode()
+get_grid_quantization()
+get_groove_amount()
+get_groove_pool()
+get_highlighted_clip_slot()
+get_locators()
+get_master_info()
+get_master_output_meter()
+get_metronome_state()
+get_midi_recording_quantization()
+get_notes_in_range(track_index, clip_index, start_time?, end_time?, pitch_start?, pitch_end?)
+get_playback_position()
+get_punch_settings()
+get_rack_chains(track_index, device_index)
+get_rack_macros(track_index, device_index)
+get_record_mode()
+get_return_track_info(return_index)
+get_return_tracks()
+get_scale_notes(root, scale_type?)
+get_scene_color(scene_index)
+get_selected_device()
+get_selected_scene()
+get_selected_track()
+get_send_level(track_index, send_index)
+get_send_pre_post(track_index, send_index)
+get_session_automation_record()
+get_session_info()
+get_session_path()
+get_signature()
+get_simpler_parameters(track_index, device_index)
+get_simpler_sample_info(track_index, device_index)
+get_song_length()
+get_song_root_note()
+get_song_scale()
+get_swing_amount()
+get_track_available_input_types(track_index)
+get_track_available_output_types(track_index)
+get_track_capabilities(track_index)
+get_track_color(track_index)
+get_track_crossfade_assign(track_index)
+get_track_delay(track_index)
+get_track_fired_slot_index(track_index)
+get_track_implicit_arm(track_index)
+get_track_info(track_index)
+get_track_input_routing(track_index)
+get_track_is_foldable(track_index)
+get_track_is_grouped(track_index)
+get_track_monitoring(track_index)
+get_track_output_meter(track_index)
+get_track_output_routing(track_index)
+get_track_playing_slot_index(track_index)
+get_view_zoom()
+get_warp_markers(track_index, clip_index)
+health_check()
+humanize_clip_timing(track_index, clip_index, amount?)
+humanize_clip_velocity(track_index, clip_index, amount?)
+is_session_modified()
+jump_to_cue_point(index)
+jump_to_next_cue()
+jump_to_prev_cue()
+jump_to_time(time)
+load_browser_item(track_index, item_uri)
+load_browser_item_to_return(return_index, item_uri)
+load_device_preset(track_index, device_index, preset_uri)
+load_drum_kit(track_index, rack_uri, kit_path)
+load_instrument_or_effect(track_index, uri)
+load_item_to_return(return_index, uri)
+load_item_to_track(track_index, uri)
+move_clip_notes(track_index, clip_index, time_delta?, pitch_delta?)
+move_device(track_index, device_index, new_index)
+move_device_left(track_index, device_index)
+move_device_right(track_index, device_index)
+quantize_clip(track_index, clip_index, quantize_to?, amount?)
+quantize_clip_notes(track_index, clip_index, grid?)
+re_enable_automation()
+redo()
+remove_all_notes(track_index, clip_index)
+remove_notes(track_index, clip_index, from_time?, time_span?, from_pitch?, pitch_span?)
+scrub_by(delta)
+search_browser(query, category?)
+select_clip(track_index, clip_index)
+select_device(track_index, device_index)
+select_rack_chain(track_index, device_index, chain_index)
+select_scene(scene_index)
+select_track(track_index)
+set_arrangement_loop(start, end, enabled?)
+set_arrangement_overdub(enabled)
+set_clip_automation(track_index, clip_index, parameter_name, envelope_data)
+set_clip_color(track_index, clip_index, color)
+set_clip_end_marker(track_index, clip_index, position)
+set_clip_end_time(track_index, clip_index, time)
+set_clip_fade_in(track_index, clip_index, start, end)
+set_clip_fade_out(track_index, clip_index, start, end)
+set_clip_follow_action(track_index, clip_index, action_a?, action_b?, chance?, time?)
+set_clip_gain(track_index, clip_index, gain)
+set_clip_launch_mode(track_index, clip_index, mode)
+set_clip_launch_quantization(track_index, clip_index, quantization)
+set_clip_loop(track_index, clip_index, loop_start?, loop_end?, looping?)
+set_clip_name(track_index, clip_index, name)
+set_clip_notes(track_index, clip_index, notes)
+set_clip_pitch(track_index, clip_index, pitch)
+set_clip_ram_mode(track_index, clip_index, enabled)
+set_clip_start_marker(track_index, clip_index, position)
+set_clip_start_time(track_index, clip_index, time)
+set_clip_trigger_quantization(quantization)
+set_clip_velocity_amount(track_index, clip_index, amount)
+set_clip_warp_mode(track_index, clip_index, warp_mode)
+set_count_in_duration(duration)
+set_crossfader(value)
+set_cue_volume(volume)
+set_current_song_time(time)
+set_detail_clip(track_index, clip_index)
+set_device_collapsed(track_index, device_index, collapsed)
+set_device_parameter(track_index, device_index, parameter_index, value)
+set_draw_mode(enabled)
+set_drum_pad_name(track_index, device_index, pad_index, name)
+set_drum_rack_pad_mute(track_index, device_index, note, mute)
+set_drum_rack_pad_solo(track_index, device_index, note, solo)
+set_exclusive_arm(enabled)
+set_exclusive_solo(enabled)
+set_follow_mode(enabled)
+set_grid_quantization(quantization, triplet?)
+set_groove_amount(amount)
+set_master_pan(pan)
+set_master_volume(volume)
+set_metronome(enabled)
+set_midi_recording_quantization(quantization)
+set_overdub(enabled)
+set_punch_in(enabled)
+set_punch_out(enabled)
+set_rack_macro(track_index, device_index, macro_index, value)
+set_return_pan(return_index, pan)
+set_return_volume(return_index, volume)
+set_scene_color(scene_index, color)
+set_scene_name(scene_index, name)
+set_send_level(track_index, send_index, level)
+set_session_automation_record(enabled)
+set_signature(numerator, denominator)
+set_song_root_note(root_note)
+set_swing_amount(amount)
+set_tempo(tempo)
+set_track_arm(track_index, arm)
+set_track_color(track_index, color)
+set_track_crossfade_assign(track_index, assign)
+set_track_delay(track_index, delay_ms)
+set_track_implicit_arm(track_index, enabled)
+set_track_input_routing(track_index, routing_type, routing_channel?)
+set_track_monitoring(track_index, monitoring)
+set_track_mute(track_index, mute)
+set_track_name(track_index, name)
+set_track_output_routing(track_index, routing_type, routing_channel?)
+set_track_pan(track_index, pan)
+set_track_solo(track_index, solo)
+set_track_volume(track_index, volume)
+solo_exclusive(track_index)
+start_playback()
+start_recording()
+stop_all_clips()
+stop_clip(track_index, clip_index)
+stop_playback()
+stop_recording()
+stop_scene(scene_index)
+tap_tempo()
+toggle_arrangement_record()
+toggle_device(track_index, device_index)
+toggle_session_record()
+transpose_notes(track_index, clip_index, semitones)
+trigger_back_to_arrangement()
+unarm_all()
+undo()
+unfold_track(track_index)
+ungroup_tracks(group_track_index)
+unmute_all()
+unsolo_all()
 ```
