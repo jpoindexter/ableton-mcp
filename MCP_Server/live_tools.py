@@ -22,6 +22,12 @@ FollowAction = Literal[
 ]
 
 
+class SetTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    instance: Text
+    path: str
+
+
 class MidiNote(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     pitch: Pitch
@@ -44,6 +50,16 @@ class MidiNote(BaseModel):
 
 def register_live_tools(mcp, send):
     """Keep the command name and the MCP name identical for direct Live calls."""
+
+    @mcp.tool()
+    def get_chat_context() -> str:
+        """Read the current Set target, name, tempo and track names."""
+        return send("get_chat_context")
+
+    @mcp.tool()
+    def apply_chat_mute(target: SetTarget, track: Text, mute: bool) -> str:
+        """Mute or unmute a unique track only in the originally observed Set."""
+        return send("apply_chat_mute", target=target.model_dump(), track=track, mute=mute)
 
     def clip_tool(command, description):
         @mcp.tool(name=command, description=description)

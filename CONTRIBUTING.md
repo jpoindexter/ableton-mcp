@@ -42,7 +42,7 @@ ableton-mcp/
 │   └── rest_api_server.py       # REST API for Ollama/OpenAI
 ├── AbletonMCP_M4L/              # Max for Live device
 │   ├── AbletonMCP.amxd.maxpat   # Max patch
-│   └── code/main.js             # Node for Max script
+│   └── abletonmcp-node.js       # Node for Max chat and Live bridge
 ├── examples/                    # Usage examples
 └── docs/                        # Documentation
 ```
@@ -162,8 +162,8 @@ async function myFunction(param) {
    - Add `@mcp.tool()` decorated function
    - Document parameters and return value
 
-4. **M4L Device** (`AbletonMCP_M4L/code/main.js`):
-   - Add tool definition to the `TOOLS` array
+4. **M4L Device** (`AbletonMCP_M4L/abletonmcp-node.js`):
+   - Advertise a tool only after its handler can return the result from Live. Exercise the Send path with `node --test tests/unit/m4l-tempo.test.cjs`.
 
 ### Tool Naming Conventions
 

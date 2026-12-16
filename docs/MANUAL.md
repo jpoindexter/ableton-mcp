@@ -690,10 +690,10 @@ curl -X POST http://localhost:8000/api/command \
 
 | Command | Description | Parameters |
 |---------|-------------|------------|
-| `create_group_track` | Returns manual grouping instructions (Cmd+G or Ctrl+G) | `track_indices`, optional `name` |
-| `ungroup_tracks` | Ungroup if supported | `group_track_index` |
 | `fold_track` | Collapse group | `track_index` |
 | `unfold_track` | Expand group | `track_index` |
+
+To create a group, select its tracks in Live and press Cmd+G on macOS or Ctrl+G on Windows. The compatibility command `create_group_track` reports this manual step. On Live 12.4.25b3, `ungroup_tracks` reported “Ungrouping not supported in this Ableton version” for a real group. Select the group and press Cmd+Shift+G on macOS or Ctrl+Shift+G on Windows.
 
 ### Track Capabilities
 

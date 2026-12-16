@@ -223,6 +223,7 @@ async def test_live_tools_dispatch_to_named_handlers(remote):
     mcp = FastMCP("test")
     register_live_tools(mcp, send)
     examples = {
+        "target": {"instance": "current", "path": "/test.als"},
         "start_time": 0.5,
         "end_time": 3.0,
         "pitch_start": 20,
@@ -287,3 +288,27 @@ def test_midi_track_does_not_read_audio_or_group_properties(remote):
         "fold_state": None,
     }
     assert remote._get_track_output_meter(0) == {"output_meter_level": 0.3}
+
+
+def test_pending_mute_rechecks_set_inside_scheduled_callback(remote):
+    track_a = SimpleNamespace(name="Kick", mute=False)
+    track_b = SimpleNamespace(name="Kick", mute=False)
+    a = SimpleNamespace(file_path="/A.als", tracks=[track_a], tempo=120)
+    b = SimpleNamespace(file_path="/B.als", tracks=[track_b], tempo=120)
+    remote._song = a
+    remote._chat_instance = "first"
+    remote.running = True
+    remote.song = lambda: remote._song
+    remote.application = lambda: SimpleNamespace(get_document=remote.song)
+    target = remote._get_chat_context()["target"]
+    def change_before_dispatch(delay, callback):
+        remote._song = b
+        callback()
+    remote.schedule_message = change_before_dispatch
+    result = remote._process_command({"type": "apply_chat_mute", "params": {
+        "target": target, "track": "Kick", "mute": True}})
+    assert result["status"] == "error" and "Set changed" in result["message"]
+    assert not track_a.mute and not track_b.mute
+    result = remote._process_command({"type": "set_tempo", "params": {"target": target, "tempo": 125}})
+    assert result["status"] == "error" and "Set changed" in result["message"]
+    assert a.tempo == b.tempo == 120
