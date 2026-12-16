@@ -3,9 +3,9 @@
 ## Completed
 
 - [x] Add 200+ LOM commands to Remote Script
-- [x] Update REST API whitelist with all commands
+- [x] Document the REST allowlist and validate its command arguments
 - [x] Create comprehensive MANUAL.md with techno tutorial
-- [x] Update M4L device with 200+ tools
+- [x] Align Max tool advertisements with their supported Live operations
 - [x] Fix M4L device binary format (AMPF container)
 - [x] Fix M4L dropdown and compact layout
 - [x] Add freeze_track, flatten_track, unarm_all, move_device_left/right
@@ -17,13 +17,13 @@
 ## Medium Priority
 
 ### Testing
-- [ ] Test M4L device with Ollama end-to-end
-- [ ] Test M4L device with OpenAI/Claude/Groq
+- [x] Verify published Audio and MIDI devices with Ollama, LM Studio and Local API
+- [x] Verify ChatGPT subscription reads and controlled API routes. Hosted API calls and Bionic remain untested. [Provider qualification](https://trello.com/c/NnJPemIx)
 - [x] Test MCP registration and dispatch for the new commands
 
 ### Documentation
 - [x] Update README with latest feature count
-- [ ] Add screenshots of M4L device
+- [x] Add a released-device screenshot to the [setup guide](AbletonMCP_M4L/README.md#with-a-local-model)
 
 ## Low Priority
 
@@ -32,6 +32,6 @@
 - [ ] Request caching for GET commands
 
 ### Future Ideas
-- [ ] MIDI Effect version of M4L device (no audio passthrough needed)
+- [x] Package a MIDI Effect with direct MIDI pass-through alongside the Audio Effect
 - [ ] WebSocket support for real-time updates
-- [ ] Preset browser integration
+- [x] Search device preset children by name and load a selected preset

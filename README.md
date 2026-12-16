@@ -137,6 +137,12 @@ cd ableton-mcp
 
 See [Ableton’s Remote Script installation guide](https://help.ableton.com/hc/en-us/articles/209072009-Installing-third-party-remote-scripts) for custom library locations.
 
+### Mac Setup companion
+
+On an Apple Silicon Mac with macOS 13 or later, extract the [v2.2.0 Setup app](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.2.0/AbletonMCP-Setup-macOS-arm64.zip) and move it to Applications. In **Setup**, select your Live User Library and click **Install connection**. Restart Live after the first installation, select **AbletonMCP** as a control surface, open a Set, then click **Refresh** in Setup. **What’s my tempo?** uses the connected Codex account’s allowance.
+
+For a local build from this checkout, run `SIGN_ID=- bash setup/macos/build.sh` with Xcode command line tools and uv installed. The ad-hoc signed app and ZIP are written to `dist/`. For a Developer ID build, set `SIGN_ID` to the signing identity.
+
 ### Configure Codex
 
 From the repository root on macOS or Linux, install the locked dependencies and register this checkout once.
@@ -247,6 +253,8 @@ AbletonMCP includes a REST API for use with any LLM provider.
 Download the [Audio and MIDI devices for Live 12](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.2.1-rc.1/AbletonMCP-Max-for-Live.zip) from the v2.2.1-rc.1 prerelease. Extract both folders and keep each device beside its JavaScript files. Use the Audio Effect on an audio track or after an instrument, or place the MIDI Effect before an instrument. See the [device setup guide](AbletonMCP_M4L/README.md) for the required Remote Script and model setup.
 
 Both devices can read and change tempo through Send with Ollama or LM Studio. They can also list tracks and inspect a named track. The independent Python MCP server offers the full tool catalog.
+
+On Apple Silicon Macs, the Setup companion supports local Set and Global chat histories. Set chat follows the active Live Set. Global chat spans Sets. Review the target before applying a proposed edit; changing Sets cancels a stale preview. For subscription sign-in and provider-owned CLI handoffs, see the [client setup guide](docs/AGENT_CLIENTS.md).
 
 ## Documentation
 
