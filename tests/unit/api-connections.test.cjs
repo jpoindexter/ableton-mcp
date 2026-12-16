@@ -26,6 +26,12 @@ test('restored API provider requires a fresh selection and scopes requests to it
             return {stdin:{on() {}, end(data) {
                 const request = JSON.parse(data);
                 requests.push(request);
+                if (_args[0] === 'subscription') {
+                    const state = {active:'test-account', models:[{id:'test-model',name:'Test'}], selected:'test-model', allowed:true};
+                    const reply = request.action === 'state' ? {value:state} : {error:'ChatGPT usage limit reached.'};
+                    callback(null, JSON.stringify(reply));
+                    return;
+                }
                 const reply = request.action === 'catalog' ? {ids,manual:false} : {choices:[{message:{content:'ok'}}]};
                 callback(null, JSON.stringify({value:reply}));
             }}};
@@ -59,4 +65,12 @@ test('restored API provider requires a fresh selection and scopes requests to it
     const last = requests.at(-1);
     assert.deepEqual([last.action,last.profile,last.base,last.body.model],
         ['chat','compatible','https://gateway.example/second/v1','model-two']);
+
+    // The previously working API connection must not receive the subscription retry.
+    requests.length = 0;
+    await run('setProvider', 'chatgpt');
+    assert.deepEqual(requests.map(r => r.action), ['state']);
+    await run('text', 'Read the tempo');
+    assert.equal(outputs.get('response'), 'ChatGPT usage limit reached.');
+    assert.deepEqual(requests.map(r => r.action), ['state','state','ask']);
 });

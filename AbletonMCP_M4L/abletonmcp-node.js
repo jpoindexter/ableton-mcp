@@ -381,8 +381,8 @@ async function syncPlan() {
     const state = await planRequest({ action: 'state' });
     const model = state.models.find(item => item.id === state.selected);
     planIdentity = JSON.stringify([state.active, state.selected]);
-    Max.outlet('status', model && state.allowed ? `${model.name} · ${state.active.slice(-8)} · ChatGPT plan` :
-        'Open ChatGPT plan to connect and choose a model.');
+    Max.outlet('status', model && state.allowed ? `Send uses ChatGPT plan · ${model.name} · ${state.active.slice(-8)}` :
+        'Choose Subscriptions → ChatGPT and select a model.');
     return state;
 }
 
@@ -392,7 +392,7 @@ async function askPlan(text) {
     try {
         const previous = planIdentity;
         const state = await syncPlan();
-        if (!state.allowed || !state.selected) throw new Error('Open ChatGPT plan to connect and choose a model.');
+        if (!state.allowed || !state.selected) throw new Error('Choose Subscriptions → ChatGPT and select a model.');
         if (previous !== planIdentity) throw new Error('Account or model updated. Review the selection and send again.');
         const { target } = await requestLive('get_chat_context');
         const reply = await planRequest({ action: 'ask', client: state.active, model: state.selected, text, target });
@@ -403,8 +403,8 @@ async function askPlan(text) {
 
 Max.addHandler('planSettings', () => {
     try {
-        require('child_process').execFile('/usr/bin/open', ['-a', planApp(), 'abletonmcp-setup://chatgpt'], error => {
-            if (error) Max.outlet('response', 'Could not open ChatGPT settings in AbletonMCP Setup.');
+        require('child_process').execFile('/usr/bin/open', ['-a', planApp(), 'abletonmcp-setup://subscriptions'], error => {
+            if (error) Max.outlet('response', 'Could not open Subscriptions in AbletonMCP Setup.');
         });
     } catch (error) { Max.outlet('response', error.message); }
 });

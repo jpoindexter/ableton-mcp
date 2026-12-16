@@ -1132,9 +1132,8 @@
 			{"box": {"id": "layout-plan", "maxclass": "message", "patching_rect": [350, 660, 400, 20], "text": "script hide local_models, script hide local_refresh, script hide api_bill"}},
 			{"box": {"id": "layout-api", "maxclass": "message", "patching_rect": [350, 685, 400, 20], "text": "script show local_models, script show local_refresh, script show api_bill"}},
 			{"box": {"id": "plan-layout", "maxclass": "newobj", "text": "thispatcher", "patching_rect": [340, 550, 100, 18]}},
-			{"box": {"id": "plan", "maxclass": "textbutton", "text": "ChatGPT plan…", "presentation": 1, "parameter_enable": 0, "patching_rect": [102, 440, 101, 18], "presentation_rect": [102, 2, 101, 18]}},
+			{"box": {"id": "plan", "maxclass": "textbutton", "text": "Subscriptions…", "presentation": 1, "parameter_enable": 0, "patching_rect": [102, 440, 101, 18], "presentation_rect": [102, 2, 101, 18]}},
 			{"box": {"id": "plan-cmd", "maxclass": "message", "text": "planSettings", "patching_rect": [102, 465, 101, 18]}},
-			{"box": {"id": "plan-select", "maxclass": "message", "text": "4", "patching_rect": [210, 490, 30, 18]}},
 			{
 				"box": {
 					"id": "obj-title",
@@ -1359,8 +1358,6 @@
 			{"patchline": {"source": ["layout-api", 0], "destination": ["plan-layout", 0]}},
 			{"patchline": {"source": ["plan", 0], "destination": ["plan-cmd", 0]}},
 			{"patchline": {"source": ["plan-cmd", 0], "destination": ["obj-node-script", 0]}},
-			{"patchline": {"source": ["plan", 0], "destination": ["plan-select", 0]}},
-			{"patchline": {"source": ["plan-select", 0], "destination": ["obj-provider-menu", 0]}},
 			{
 				"patchline": {
 					"source": ["obj-prompt-input", 0],

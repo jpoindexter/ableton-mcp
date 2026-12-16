@@ -35,17 +35,19 @@ Both devices were verified after reopening a Set on macOS with Live 12 Suite 12.
 3. Enter a request such as “Set the tempo to 124 BPM” and press **Send**. The device displays Live’s returned tempo. For Set-safe tempo edits, install the matching Remote Script and restart Live.
 4. For **Bionic**, explicitly enable its local server first. For Bionic or **Local API**, enter the loopback HTTP address in **Connection…** and click **Apply**. The catalog must identify locally installed weights. A generic model ID alone is insufficient. Bionic still needs live verification.
 
-![The Max device shows Ollama, qwen2.5:3b, the request to set 127 BPM, and Live’s confirmed result](images/ollama-tempo-in-live.png)
+![Live’s transport reads 127.00 and the AbletonMCP Audio Effect reports “Live set tempo to 127 BPM” below Send](images/audio-ollama-v2.2.1-rc.1.png)
 
-This screenshot is from the local candidate in Live 12.4.25b3. Live’s transport independently showed 127 BPM after **Send**. If the device displays **No Live action confirmed**, check the transport before treating the model’s reply as an edit.
+In Live Suite 12.4.17, the v2.2.1-rc.1 Audio Effect used Ollama’s `qwen2.5:3b` to set the tempo. The result below **Send** matches the **127.00** in Live’s transport.
+
+If the device displays **No Live action confirmed**, check Live’s transport before treating the model’s reply as an edit.
 
 Ollama defaults to port 11434 and LM Studio to 1234. These connections use local inference and take no API key. A reasoning selector appears for servers that advertise selectable reasoning levels.
 
 ### With a ChatGPT subscription on Mac
 
-Install the local Apple Silicon build of **AbletonMCP Setup.app** in your Applications folder or the system Applications folder. Use the matching device ZIP.
+Install the matching Apple Silicon build of **AbletonMCP Setup.app** in your Applications folder or the system Applications folder. Use the matching device ZIP.
 
-1. Click **ChatGPT plan…** on the device. In the companion, click **Continue with ChatGPT** and authorize AbletonMCP in your browser.
+1. In v2.2.1-rc.1 click **ChatGPT plan…**. In a device built from this checkout, click **Subscriptions…** and choose **ChatGPT**. In the companion, click **Continue with ChatGPT** and authorize AbletonMCP in your browser.
 2. Select your account’s model. The email and registration suffix distinguish workspaces with the same email. **Refresh models** checks current availability. OpenAI may omit the workspace name or subscription tier.
 3. Return to the device. Select **chatgpt**, enter a tempo question and press **Send**. If the account or model changed, review the new selection on the device and press again.
 4. Use **Add account**, the account menu, or **Disconnect** in the companion to manage access. **Manage usage** opens ChatGPT’s usage settings.
@@ -60,6 +62,17 @@ Install the matching **AbletonMCP Setup.app**. Choose **OpenAI API**, **Anthropi
 2. Click **Manage key…**. Check the provider and URL in the native dialog, enter the key and click **Save key**. Use the same dialog to replace or remove it. Each provider and full base URL has its own macOS Keychain entry.
 3. Click **Refresh** to test access and list models. Pick a model on the device. If the server has no model-list endpoint, enter its exact **Manual ID** in Connection and click **Use ID**.
 4. Type a request and click **Send**. Changing connections clears the model selection. The helper keeps credentials in Keychain. Custom base URLs are saved in your Mac’s Application Support folder. After reopening a device, review the destination, refresh and select a model.
+
+## Verified provider routes on Live Suite 12.4.17
+
+| Route | Published Audio and MIDI device results |
+|---|---|
+| Ollama, LM Studio, Local API backed by LM Studio | Each route read 120 BPM, changed it to 127 and restored 120. An offline endpoint produced a device error on both variants. |
+| ChatGPT subscription | Both read 120 BPM through the selected account. The Audio Effect also displayed a controlled usage-limit error. This route exposes one read-only tempo tool. |
+| OpenAI, Anthropic, Groq and Compatible API | Controlled loopback endpoints verified read, edit and restore on both variants and HTTP 429 on MIDI. Hosted API inference remains untested. |
+| Bionic | Untested. The local server requires explicit enablement. |
+
+The tests compared tempo with Live’s transport and independent Remote Script reads. [Qualification receipt](https://trello.com/c/NnJPemIx#comment-6b230cb230a2ef65b3c034fe)
 
 ## Example Prompts
 
