@@ -6,7 +6,7 @@ AbletonMCP connects Codex, Claude Desktop and other MCP clients to Ableton Live.
 
 Version 2.1.0 adds local audio import, plug-in browsing, and 133 MCP tools for working with clips, tracks, automation, routing, and more. See the [changelog](CHANGELOG.md#210---2026-12-15) for upgrade notes.
 
-Availability depends on Live, the selected object and installed content. For example, Live 12.4.25b3 did not expose track delay or view zoom in testing. To create a group, select the tracks in Live and press Cmd+G on macOS or Ctrl+G on Windows. The `create_group_track` tool returns these instructions.
+Availability depends on Live, the selected object and installed content. For example, Live 12.4.25b3 did not expose track delay or view zoom in testing. To create a group, select the tracks in Live and press Cmd+G on macOS or Ctrl+G on Windows. The `create_group_track` tool reports the manual step. Fold and unfold work on existing groups. On the tested build, ungroup in Live with Cmd+Shift+G (Ctrl+Shift+G on Windows).
 
 ## Three Ways to Use AbletonMCP
 
@@ -244,31 +244,9 @@ AbletonMCP includes a REST API for use with any LLM provider.
 
 ## Max for Live Device
 
-For a fully integrated experience inside Ableton, use the **Max for Live device**.
+Download the [Audio and MIDI devices for Live 12](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.2.1-rc.1/AbletonMCP-Max-for-Live.zip) from the v2.2.1-rc.1 prerelease. Extract both folders and keep each device beside its JavaScript files. Use the Audio Effect on an audio track or after an instrument, or place the MIDI Effect before an instrument. See the [device setup guide](AbletonMCP_M4L/README.md) for the required Remote Script and model setup.
 
-### Features
-- Multi-provider support (Ollama, OpenAI, Claude API, Groq)
-- Visual chat UI inside Ableton's device view
-- 200+ tool definitions for complete LOM control
-- No external server needed
-
-### Installation
-
-1. Copy `AbletonMCP_M4L` folder to:
-   - macOS: `~/Music/Ableton/User Library/Presets/Audio Effects/Max Audio Effect/`
-   - Windows: `Documents\Ableton\User Library\Presets\Audio Effects\Max Audio Effect\`
-
-2. Build the `.amxd` binary (the repo includes a `.maxpat` source file):
-   ```bash
-   python3 scripts/build_amxd.py
-   ```
-   Or rename `AbletonMCP.amxd.maxpat` to `AbletonMCP.amxd`
-
-3. Drag onto any track in Ableton Live
-
-4. Select your AI provider and start chatting!
-
-See [AbletonMCP_M4L/README.md](AbletonMCP_M4L/README.md) for detailed setup.
+Both devices can read and change tempo through Send with Ollama or LM Studio. They can also list tracks and inspect a named track. The independent Python MCP server offers the full tool catalog.
 
 ## Documentation
 
@@ -322,7 +300,7 @@ REST API (FastAPI) <-> Ableton Remote Script
 
 Max for Live Device <-> LLM Provider API (Ollama/OpenAI/Claude/Groq)
        |
-  Node for Max (JavaScript)
+  Node for Max <-> Ableton Remote Script <-> Live
 ```
 
 ## Contributing
