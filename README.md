@@ -250,6 +250,7 @@ Both devices can read and change tempo through Send with Ollama or LM Studio. Th
 
 ## Documentation
 
+- [Live 12 compatibility](docs/COMPATIBILITY.md) - Tested configurations and v2.1.0 release checksums
 - [MANUAL.md](docs/MANUAL.md) - Complete command reference with examples and a step-by-step techno track tutorial
 - [CONFIG.md](docs/CONFIG.md) - Configuration and environment variables
 
