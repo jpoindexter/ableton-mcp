@@ -1134,8 +1134,6 @@
 			{"box": {"id": "plan-layout", "maxclass": "newobj", "text": "thispatcher", "patching_rect": [340, 550, 100, 18]}},
 			{"box": {"id": "plan", "maxclass": "textbutton", "text": "ChatGPT plan…", "presentation": 1, "parameter_enable": 0, "patching_rect": [102, 440, 101, 18], "presentation_rect": [102, 2, 101, 18]}},
 			{"box": {"id": "plan-cmd", "maxclass": "message", "text": "planSettings", "patching_rect": [102, 465, 101, 18]}},
-			{"box": {"id": "tempo", "maxclass": "textbutton", "text": "Plan tempo", "presentation": 1, "parameter_enable": 0, "patching_rect": [207, 440, 86, 18], "presentation_rect": [207, 2, 86, 18]}},
-			{"box": {"id": "tempo-cmd", "maxclass": "message", "text": "planTempo", "patching_rect": [207, 465, 86, 18]}},
 			{"box": {"id": "plan-select", "maxclass": "message", "text": "4", "patching_rect": [210, 490, 30, 18]}},
 			{
 				"box": {
@@ -1232,7 +1230,7 @@
 					"presentation_rect": [5.0, 84.0, 288.0, 18.0],
 					"text": "Starting",
 					"fontsize": 10.0,
-					"textcolor": [0.2, 0.7, 0.3, 1.0]
+					"textcolor": [0.0, 0.0, 0.0, 1.0]
 				}
 			},
 			{"box": {"id": "obj-response-output", "maxclass": "textedit", "numinlets": 1, "numoutlets": 4, "outlettype": ["", "int", "", ""], "patching_rect": [15.0, 145.0, 280.0, 80.0], "presentation": 1, "presentation_rect": [5.0, 100.0, 288.0, 48], "readonly": 1, "fontsize": 9.0, "text": "", "lines": 4}},
@@ -1279,28 +1277,6 @@
 					"outlettype": [""],
 					"patching_rect": [120.0, 340.0, 90.0, 20.0],
 					"text": "prepend set"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-route-prompt",
-					"maxclass": "newobj",
-					"numinlets": 1,
-					"numoutlets": 2,
-					"outlettype": ["", ""],
-					"patching_rect": [15.0, 220.0, 80.0, 20.0],
-					"text": "route text"
-				}
-			},
-			{
-				"box": {
-					"id": "obj-prepend-chat",
-					"maxclass": "newobj",
-					"numinlets": 1,
-					"numoutlets": 1,
-					"outlettype": [""],
-					"patching_rect": [15.0, 250.0, 80.0, 20.0],
-					"text": "prepend chat"
 				}
 			},
 			{
@@ -1383,25 +1359,11 @@
 			{"patchline": {"source": ["layout-api", 0], "destination": ["plan-layout", 0]}},
 			{"patchline": {"source": ["plan", 0], "destination": ["plan-cmd", 0]}},
 			{"patchline": {"source": ["plan-cmd", 0], "destination": ["obj-node-script", 0]}},
-			{"patchline": {"source": ["tempo", 0], "destination": ["tempo-cmd", 0]}},
-			{"patchline": {"source": ["tempo-cmd", 0], "destination": ["obj-node-script", 0]}},
 			{"patchline": {"source": ["plan", 0], "destination": ["plan-select", 0]}},
 			{"patchline": {"source": ["plan-select", 0], "destination": ["obj-provider-menu", 0]}},
 			{
 				"patchline": {
 					"source": ["obj-prompt-input", 0],
-					"destination": ["obj-route-prompt", 0]
-				}
-			},
-			{
-				"patchline": {
-					"source": ["obj-route-prompt", 0],
-					"destination": ["obj-prepend-chat", 0]
-				}
-			},
-			{
-				"patchline": {
-					"source": ["obj-prepend-chat", 0],
 					"destination": ["obj-node-script", 0]
 				}
 			},

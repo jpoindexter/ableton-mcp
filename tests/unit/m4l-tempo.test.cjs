@@ -76,7 +76,13 @@ test('Max chat shows Live tempo and track results and surfaces command failures'
 
     response = { name: 'set_tempo', args: { tempo: 127.25 } };
     liveReply = { status: 'success', result: { tempo: 126.75 } };
-    await chat('Set the tempo to 127.25');
+    const patch = fs.readFileSync(require.resolve('../../AbletonMCP_M4L/AbletonMCP.amxd.maxpat'), 'utf8');
+    const destinations = JSON.parse(patch).patcher.lines.map(line => line.patchline)
+        .filter(line => line.source[0] === 'obj-prompt-input' && line.source[1] === 0)
+        .map(line => line.destination);
+    assert.deepEqual(destinations, [['obj-node-script', 0]]);
+    await handlers.get('text')('set', 'the', 'tempo', 'to', 127.25, 'bpm');
+    assert.equal(response.messages.at(-1).content, 'set the tempo to 127.25 bpm');
     assert.deepEqual(sent, [
         { type: 'get_session_info', params: {} },
         { type: 'set_tempo', params: { tempo: 127.25, target:{instance:'fixture',path:'/A'} } }
