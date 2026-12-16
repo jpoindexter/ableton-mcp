@@ -296,10 +296,7 @@ def health_check(ctx: Context) -> str:
         }, indent=2)
     except Exception as e:
         logger.error(f"Health check failed: {str(e)}")
-        return json.dumps({
-            "connected": False,
-            "error": str(e)
-        }, indent=2)
+        raise
 
 @mcp.tool()
 def get_playback_position(ctx: Context) -> str:
@@ -310,7 +307,7 @@ def get_playback_position(ctx: Context) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting playback position: {str(e)}")
-        return f"Error getting playback position: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_session_info(ctx: Context) -> str:
@@ -321,7 +318,7 @@ def get_session_info(ctx: Context) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting session info from Ableton: {str(e)}")
-        return f"Error getting session info: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_track_info(ctx: Context, track_index: int) -> str:
@@ -337,7 +334,7 @@ def get_track_info(ctx: Context, track_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting track info from Ableton: {str(e)}")
-        return f"Error getting track info: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_track_color(ctx: Context, track_index: int) -> str:
@@ -353,7 +350,7 @@ def get_track_color(ctx: Context, track_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting track color: {str(e)}")
-        return f"Error getting track color: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_clip_color(ctx: Context, track_index: int, clip_index: int) -> str:
@@ -373,7 +370,7 @@ def get_clip_color(ctx: Context, track_index: int, clip_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting clip color: {str(e)}")
-        return f"Error getting clip color: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_scene_color(ctx: Context, scene_index: int) -> str:
@@ -389,7 +386,7 @@ def get_scene_color(ctx: Context, scene_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting scene color: {str(e)}")
-        return f"Error getting scene color: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_clip_loop(ctx: Context, track_index: int, clip_index: int) -> str:
@@ -409,7 +406,7 @@ def get_clip_loop(ctx: Context, track_index: int, clip_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting clip loop: {str(e)}")
-        return f"Error getting clip loop: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_send_level(ctx: Context, track_index: int, send_index: int) -> str:
@@ -429,7 +426,7 @@ def get_send_level(ctx: Context, track_index: int, send_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting send level: {str(e)}")
-        return f"Error getting send level: {str(e)}"
+        raise
 
 @mcp.tool()
 def create_midi_track(ctx: Context, index: int = -1) -> str:
@@ -445,7 +442,7 @@ def create_midi_track(ctx: Context, index: int = -1) -> str:
         return f"Created new MIDI track: {result.get('name', 'unknown')}"
     except Exception as e:
         logger.error(f"Error creating MIDI track: {str(e)}")
-        return f"Error creating MIDI track: {str(e)}"
+        raise
 
 @mcp.tool()
 def create_audio_track(ctx: Context, index: int = -1) -> str:
@@ -461,7 +458,7 @@ def create_audio_track(ctx: Context, index: int = -1) -> str:
         return f"Created new audio track: {result.get('name', 'unknown')} at index {result.get('index')}"
     except Exception as e:
         logger.error(f"Error creating audio track: {str(e)}")
-        return f"Error creating audio track: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_track_name(ctx: Context, track_index: int, name: str) -> str:
@@ -478,7 +475,7 @@ def set_track_name(ctx: Context, track_index: int, name: str) -> str:
         return f"Renamed track to: {result.get('name', name)}"
     except Exception as e:
         logger.error(f"Error setting track name: {str(e)}")
-        return f"Error setting track name: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_track_mute(ctx: Context, track_index: int, mute: bool) -> str:
@@ -496,7 +493,7 @@ def set_track_mute(ctx: Context, track_index: int, mute: bool) -> str:
         return f"Track {track_index} is now {state}"
     except Exception as e:
         logger.error(f"Error setting track mute: {str(e)}")
-        return f"Error setting track mute: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_track_solo(ctx: Context, track_index: int, solo: bool) -> str:
@@ -514,7 +511,7 @@ def set_track_solo(ctx: Context, track_index: int, solo: bool) -> str:
         return f"Track {track_index} is now {state}"
     except Exception as e:
         logger.error(f"Error setting track solo: {str(e)}")
-        return f"Error setting track solo: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_track_arm(ctx: Context, track_index: int, arm: bool) -> str:
@@ -529,12 +526,12 @@ def set_track_arm(ctx: Context, track_index: int, arm: bool) -> str:
         ableton = get_ableton_connection()
         result = ableton.send_command("set_track_arm", {"track_index": track_index, "arm": arm})
         if "error" in result:
-            return f"Track {track_index}: {result.get('error')}"
+            raise RuntimeError(f"Track {track_index}: {result.get('error')}")
         state = "armed" if result.get("arm") else "disarmed"
         return f"Track {track_index} is now {state}"
     except Exception as e:
         logger.error(f"Error setting track arm: {str(e)}")
-        return f"Error setting track arm: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_track_volume(ctx: Context, track_index: int, volume: float) -> str:
@@ -551,7 +548,7 @@ def set_track_volume(ctx: Context, track_index: int, volume: float) -> str:
         return f"Track {track_index} volume set to {result.get('volume', volume):.2f}"
     except Exception as e:
         logger.error(f"Error setting track volume: {str(e)}")
-        return f"Error setting track volume: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_track_pan(ctx: Context, track_index: int, pan: float) -> str:
@@ -568,7 +565,7 @@ def set_track_pan(ctx: Context, track_index: int, pan: float) -> str:
         return f"Track {track_index} pan set to {result.get('panning', pan):.2f}"
     except Exception as e:
         logger.error(f"Error setting track pan: {str(e)}")
-        return f"Error setting track pan: {str(e)}"
+        raise
 
 @mcp.tool()
 def create_clip(ctx: Context, track_index: int, clip_index: int, length: float = 4.0) -> str:
@@ -590,7 +587,7 @@ def create_clip(ctx: Context, track_index: int, clip_index: int, length: float =
         return f"Created new clip at track {track_index}, slot {clip_index} with length {length} beats"
     except Exception as e:
         logger.error(f"Error creating clip: {str(e)}")
-        return f"Error creating clip: {str(e)}"
+        raise
 
 @mcp.tool()
 def delete_clip(ctx: Context, track_index: int, clip_index: int) -> str:
@@ -610,7 +607,7 @@ def delete_clip(ctx: Context, track_index: int, clip_index: int) -> str:
         return f"Deleted clip '{result.get('clip_name')}' from track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error deleting clip: {str(e)}")
-        return f"Error deleting clip: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_clip_notes(ctx: Context, track_index: int, clip_index: int) -> str:
@@ -630,7 +627,7 @@ def get_clip_notes(ctx: Context, track_index: int, clip_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting clip notes: {str(e)}")
-        return f"Error getting clip notes: {str(e)}"
+        raise
 
 @mcp.tool()
 def add_notes_to_clip(
@@ -657,7 +654,7 @@ def add_notes_to_clip(
         return f"Added {len(notes)} notes to clip at track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error adding notes to clip: {str(e)}")
-        return f"Error adding notes to clip: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_clip_name(ctx: Context, track_index: int, clip_index: int, name: str) -> str:
@@ -679,7 +676,7 @@ def set_clip_name(ctx: Context, track_index: int, clip_index: int, name: str) ->
         return f"Renamed clip at track {track_index}, slot {clip_index} to '{name}'"
     except Exception as e:
         logger.error(f"Error setting clip name: {str(e)}")
-        return f"Error setting clip name: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_tempo(ctx: Context, tempo: float) -> str:
@@ -695,7 +692,7 @@ def set_tempo(ctx: Context, tempo: float) -> str:
         return f"Set tempo to {tempo} BPM"
     except Exception as e:
         logger.error(f"Error setting tempo: {str(e)}")
-        return f"Error setting tempo: {str(e)}"
+        raise
 
 
 @mcp.tool()
@@ -723,10 +720,10 @@ def load_instrument_or_effect(ctx: Context, track_index: int, uri: str) -> str:
                 devices = result.get("devices_after", [])
                 return f"Loaded instrument with URI '{uri}' on track {track_index}. Devices on track: {', '.join(devices)}"
         else:
-            return f"Failed to load instrument with URI '{uri}'"
+            raise RuntimeError(f"Failed to load instrument with URI '{uri}'")
     except Exception as e:
         logger.error(f"Error loading instrument by URI: {str(e)}")
-        return f"Error loading instrument by URI: {str(e)}"
+        raise
 
 @mcp.tool()
 def fire_clip(ctx: Context, track_index: int, clip_index: int) -> str:
@@ -746,7 +743,7 @@ def fire_clip(ctx: Context, track_index: int, clip_index: int) -> str:
         return f"Started playing clip at track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error firing clip: {str(e)}")
-        return f"Error firing clip: {str(e)}"
+        raise
 
 @mcp.tool()
 def stop_clip(ctx: Context, track_index: int, clip_index: int) -> str:
@@ -766,7 +763,7 @@ def stop_clip(ctx: Context, track_index: int, clip_index: int) -> str:
         return f"Stopped clip at track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error stopping clip: {str(e)}")
-        return f"Error stopping clip: {str(e)}"
+        raise
 
 @mcp.tool()
 def start_playback(ctx: Context) -> str:
@@ -777,7 +774,7 @@ def start_playback(ctx: Context) -> str:
         return "Started playback"
     except Exception as e:
         logger.error(f"Error starting playback: {str(e)}")
-        return f"Error starting playback: {str(e)}"
+        raise
 
 @mcp.tool()
 def stop_playback(ctx: Context) -> str:
@@ -788,7 +785,7 @@ def stop_playback(ctx: Context) -> str:
         return "Stopped playback"
     except Exception as e:
         logger.error(f"Error stopping playback: {str(e)}")
-        return f"Error stopping playback: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_device_parameters(ctx: Context, track_index: int, device_index: int) -> str:
@@ -808,7 +805,7 @@ def get_device_parameters(ctx: Context, track_index: int, device_index: int) -> 
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting device parameters: {str(e)}")
-        return f"Error getting device parameters: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_device_parameter(ctx: Context, track_index: int, device_index: int, parameter_index: int, value: float) -> str:
@@ -832,7 +829,7 @@ def set_device_parameter(ctx: Context, track_index: int, device_index: int, para
         return f"Set {result.get('parameter_name')} to {result.get('value')} (range: {result.get('min')} - {result.get('max')})"
     except Exception as e:
         logger.error(f"Error setting device parameter: {str(e)}")
-        return f"Error setting device parameter: {str(e)}"
+        raise
 
 # ==================== SCENE MANAGEMENT ====================
 
@@ -845,7 +842,7 @@ def get_all_scenes(ctx: Context) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting scenes: {str(e)}")
-        return f"Error getting scenes: {str(e)}"
+        raise
 
 @mcp.tool()
 def create_scene(ctx: Context, index: int = -1) -> str:
@@ -861,7 +858,7 @@ def create_scene(ctx: Context, index: int = -1) -> str:
         return f"Created new scene '{result.get('name')}' at index {result.get('index')}"
     except Exception as e:
         logger.error(f"Error creating scene: {str(e)}")
-        return f"Error creating scene: {str(e)}"
+        raise
 
 @mcp.tool()
 def delete_scene(ctx: Context, scene_index: int) -> str:
@@ -877,7 +874,7 @@ def delete_scene(ctx: Context, scene_index: int) -> str:
         return f"Deleted scene '{result.get('scene_name')}' at index {scene_index}"
     except Exception as e:
         logger.error(f"Error deleting scene: {str(e)}")
-        return f"Error deleting scene: {str(e)}"
+        raise
 
 @mcp.tool()
 def fire_scene(ctx: Context, scene_index: int) -> str:
@@ -893,7 +890,7 @@ def fire_scene(ctx: Context, scene_index: int) -> str:
         return f"Fired scene '{result.get('scene_name')}' at index {scene_index}"
     except Exception as e:
         logger.error(f"Error firing scene: {str(e)}")
-        return f"Error firing scene: {str(e)}"
+        raise
 
 @mcp.tool()
 def stop_scene(ctx: Context, scene_index: int) -> str:
@@ -909,7 +906,7 @@ def stop_scene(ctx: Context, scene_index: int) -> str:
         return f"Stopped scene at index {scene_index}"
     except Exception as e:
         logger.error(f"Error stopping scene: {str(e)}")
-        return f"Error stopping scene: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_scene_name(ctx: Context, scene_index: int, name: str) -> str:
@@ -926,7 +923,7 @@ def set_scene_name(ctx: Context, scene_index: int, name: str) -> str:
         return f"Renamed scene {scene_index} to '{result.get('name')}'"
     except Exception as e:
         logger.error(f"Error setting scene name: {str(e)}")
-        return f"Error setting scene name: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_scene_color(ctx: Context, scene_index: int, color: int) -> str:
@@ -943,7 +940,7 @@ def set_scene_color(ctx: Context, scene_index: int, color: int) -> str:
         return f"Set scene {scene_index} color to {result.get('color_index')}"
     except Exception as e:
         logger.error(f"Error setting scene color: {str(e)}")
-        return f"Error setting scene color: {str(e)}"
+        raise
 
 @mcp.tool()
 def duplicate_scene(ctx: Context, scene_index: int) -> str:
@@ -959,7 +956,7 @@ def duplicate_scene(ctx: Context, scene_index: int) -> str:
         return f"Duplicated scene {scene_index}, new scene at index {result.get('new_index')}"
     except Exception as e:
         logger.error(f"Error duplicating scene: {str(e)}")
-        return f"Error duplicating scene: {str(e)}"
+        raise
 
 # ==================== TRACK MANAGEMENT ====================
 
@@ -977,7 +974,7 @@ def delete_track(ctx: Context, track_index: int) -> str:
         return f"Deleted track '{result.get('track_name')}' at index {track_index}"
     except Exception as e:
         logger.error(f"Error deleting track: {str(e)}")
-        return f"Error deleting track: {str(e)}"
+        raise
 
 @mcp.tool()
 def duplicate_track(ctx: Context, track_index: int) -> str:
@@ -993,7 +990,7 @@ def duplicate_track(ctx: Context, track_index: int) -> str:
         return f"Duplicated track {track_index}, new track '{result.get('new_name')}' at index {result.get('new_index')}"
     except Exception as e:
         logger.error(f"Error duplicating track: {str(e)}")
-        return f"Error duplicating track: {str(e)}"
+        raise
 
 @mcp.tool()
 def freeze_track(ctx: Context, track_index: int) -> str:
@@ -1009,10 +1006,10 @@ def freeze_track(ctx: Context, track_index: int) -> str:
         if result.get("success"):
             return f"Froze track {track_index}"
         else:
-            return f"Could not freeze track: {result.get('message')}"
+            raise RuntimeError(f"Could not freeze track: {result.get('message')}")
     except Exception as e:
         logger.error(f"Error freezing track: {str(e)}")
-        return f"Error freezing track: {str(e)}"
+        raise
 
 @mcp.tool()
 def flatten_track(ctx: Context, track_index: int) -> str:
@@ -1029,10 +1026,10 @@ def flatten_track(ctx: Context, track_index: int) -> str:
         if result.get("success"):
             return f"Flattened track {track_index}"
         else:
-            return f"Could not flatten track: {result.get('message')}"
+            raise RuntimeError(f"Could not flatten track: {result.get('message')}")
     except Exception as e:
         logger.error(f"Error flattening track: {str(e)}")
-        return f"Error flattening track: {str(e)}"
+        raise
 
 @mcp.tool()
 def unarm_all(ctx: Context) -> str:
@@ -1046,10 +1043,10 @@ def unarm_all(ctx: Context) -> str:
         if result.get("success"):
             return f"Unarmed {result.get('unarmed_count', 0)} tracks"
         else:
-            return f"Could not unarm tracks: {result.get('error')}"
+            raise RuntimeError(f"Could not unarm tracks: {result.get('error')}")
     except Exception as e:
         logger.error(f"Error unarming tracks: {str(e)}")
-        return f"Error unarming tracks: {str(e)}"
+        raise
 
 @mcp.tool()
 def move_device_left(ctx: Context, track_index: int, device_index: int) -> str:
@@ -1069,10 +1066,10 @@ def move_device_left(ctx: Context, track_index: int, device_index: int) -> str:
         if result.get("success"):
             return f"Moved device to position {result.get('new_index')}"
         else:
-            return f"Could not move device: {result.get('error')}"
+            raise RuntimeError(f"Could not move device: {result.get('error')}")
     except Exception as e:
         logger.error(f"Error moving device: {str(e)}")
-        return f"Error moving device: {str(e)}"
+        raise
 
 @mcp.tool()
 def move_device_right(ctx: Context, track_index: int, device_index: int) -> str:
@@ -1092,10 +1089,10 @@ def move_device_right(ctx: Context, track_index: int, device_index: int) -> str:
         if result.get("success"):
             return f"Moved device to position {result.get('new_index')}"
         else:
-            return f"Could not move device: {result.get('error')}"
+            raise RuntimeError(f"Could not move device: {result.get('error')}")
     except Exception as e:
         logger.error(f"Error moving device: {str(e)}")
-        return f"Error moving device: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_track_color(ctx: Context, track_index: int, color: int) -> str:
@@ -1112,7 +1109,7 @@ def set_track_color(ctx: Context, track_index: int, color: int) -> str:
         return f"Set track {track_index} color to {result.get('color_index')}"
     except Exception as e:
         logger.error(f"Error setting track color: {str(e)}")
-        return f"Error setting track color: {str(e)}"
+        raise
 
 # ==================== DEVICE MANAGEMENT ====================
 
@@ -1135,7 +1132,7 @@ def toggle_device(ctx: Context, track_index: int, device_index: int) -> str:
         return f"Toggled device '{result.get('device_name')}' {state}"
     except Exception as e:
         logger.error(f"Error toggling device: {str(e)}")
-        return f"Error toggling device: {str(e)}"
+        raise
 
 @mcp.tool()
 def delete_device(ctx: Context, track_index: int, device_index: int) -> str:
@@ -1155,7 +1152,7 @@ def delete_device(ctx: Context, track_index: int, device_index: int) -> str:
         return f"Deleted device '{result.get('device_name')}' from track {track_index}"
     except Exception as e:
         logger.error(f"Error deleting device: {str(e)}")
-        return f"Error deleting device: {str(e)}"
+        raise
 
 # ==================== CLIP MANAGEMENT ====================
 
@@ -1177,7 +1174,7 @@ def duplicate_clip(ctx: Context, track_index: int, clip_index: int) -> str:
         return f"Duplicated clip to slot {result.get('new_index')}"
     except Exception as e:
         logger.error(f"Error duplicating clip: {str(e)}")
-        return f"Error duplicating clip: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_clip_color(ctx: Context, track_index: int, clip_index: int, color: int) -> str:
@@ -1199,7 +1196,7 @@ def set_clip_color(ctx: Context, track_index: int, clip_index: int, color: int) 
         return f"Set clip color to {result.get('color_index')}"
     except Exception as e:
         logger.error(f"Error setting clip color: {str(e)}")
-        return f"Error setting clip color: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_clip_loop(ctx: Context, track_index: int, clip_index: int, loop_start: float = 0.0, loop_end: float = 4.0, looping: bool = True) -> str:
@@ -1225,7 +1222,7 @@ def set_clip_loop(ctx: Context, track_index: int, clip_index: int, loop_start: f
         return f"Set clip loop: {result.get('loop_start')} - {result.get('loop_end')}, looping: {result.get('looping')}"
     except Exception as e:
         logger.error(f"Error setting clip loop: {str(e)}")
-        return f"Error setting clip loop: {str(e)}"
+        raise
 
 # ==================== NOTE EDITING ====================
 
@@ -1255,7 +1252,7 @@ def remove_notes(ctx: Context, track_index: int, clip_index: int, from_time: flo
         return f"Removed notes from clip (time: {from_time}-{from_time + time_span}, pitch: {from_pitch}-{from_pitch + pitch_span})"
     except Exception as e:
         logger.error(f"Error removing notes: {str(e)}")
-        return f"Error removing notes: {str(e)}"
+        raise
 
 @mcp.tool()
 def remove_all_notes(ctx: Context, track_index: int, clip_index: int) -> str:
@@ -1275,7 +1272,7 @@ def remove_all_notes(ctx: Context, track_index: int, clip_index: int) -> str:
         return f"Removed all notes from clip at track {track_index}, slot {clip_index}"
     except Exception as e:
         logger.error(f"Error removing all notes: {str(e)}")
-        return f"Error removing all notes: {str(e)}"
+        raise
 
 @mcp.tool()
 def transpose_notes(ctx: Context, track_index: int, clip_index: int, semitones: int) -> str:
@@ -1298,7 +1295,7 @@ def transpose_notes(ctx: Context, track_index: int, clip_index: int, semitones: 
         return f"Transposed {result.get('note_count')} notes {direction} by {abs(semitones)} semitones"
     except Exception as e:
         logger.error(f"Error transposing notes: {str(e)}")
-        return f"Error transposing notes: {str(e)}"
+        raise
 
 # ==================== UNDO/REDO ====================
 
@@ -1311,10 +1308,10 @@ def undo(ctx: Context) -> str:
         if result.get("undone"):
             return "Undid last operation"
         else:
-            return result.get("error", "Nothing to undo")
+            raise RuntimeError(result.get("error", "Nothing to undo"))
     except Exception as e:
         logger.error(f"Error undoing: {str(e)}")
-        return f"Error undoing: {str(e)}"
+        raise
 
 @mcp.tool()
 def redo(ctx: Context) -> str:
@@ -1325,10 +1322,10 @@ def redo(ctx: Context) -> str:
         if result.get("redone"):
             return "Redid last operation"
         else:
-            return result.get("error", "Nothing to redo")
+            raise RuntimeError(result.get("error", "Nothing to redo"))
     except Exception as e:
         logger.error(f"Error redoing: {str(e)}")
-        return f"Error redoing: {str(e)}"
+        raise
 
 # ==================== RETURN/SEND TRACK CONTROL ====================
 
@@ -1341,7 +1338,7 @@ def get_return_tracks(ctx: Context) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting return tracks: {str(e)}")
-        return f"Error getting return tracks: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_return_track_info(ctx: Context, return_index: int) -> str:
@@ -1357,7 +1354,7 @@ def get_return_track_info(ctx: Context, return_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting return track info: {str(e)}")
-        return f"Error getting return track info: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_send_level(ctx: Context, track_index: int, send_index: int, level: float) -> str:
@@ -1379,7 +1376,7 @@ def set_send_level(ctx: Context, track_index: int, send_index: int, level: float
         return f"Set track {track_index} send {send_index} to {result.get('level')}"
     except Exception as e:
         logger.error(f"Error setting send level: {str(e)}")
-        return f"Error setting send level: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_return_volume(ctx: Context, return_index: int, volume: float) -> str:
@@ -1399,7 +1396,7 @@ def set_return_volume(ctx: Context, return_index: int, volume: float) -> str:
         return f"Set return track {return_index} volume to {result.get('volume')}"
     except Exception as e:
         logger.error(f"Error setting return volume: {str(e)}")
-        return f"Error setting return volume: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_return_pan(ctx: Context, return_index: int, pan: float) -> str:
@@ -1419,7 +1416,7 @@ def set_return_pan(ctx: Context, return_index: int, pan: float) -> str:
         return f"Set return track {return_index} pan to {result.get('panning')}"
     except Exception as e:
         logger.error(f"Error setting return pan: {str(e)}")
-        return f"Error setting return pan: {str(e)}"
+        raise
 
 # ==================== VIEW CONTROL ====================
 
@@ -1432,7 +1429,7 @@ def get_current_view(ctx: Context) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting current view: {str(e)}")
-        return f"Error getting current view: {str(e)}"
+        raise
 
 @mcp.tool()
 def focus_view(ctx: Context, view_name: str) -> str:
@@ -1448,7 +1445,7 @@ def focus_view(ctx: Context, view_name: str) -> str:
         return f"Focused view: {view_name}"
     except Exception as e:
         logger.error(f"Error focusing view: {str(e)}")
-        return f"Error focusing view: {str(e)}"
+        raise
 
 @mcp.tool()
 def select_track(ctx: Context, track_index: int) -> str:
@@ -1464,7 +1461,7 @@ def select_track(ctx: Context, track_index: int) -> str:
         return f"Selected track '{result.get('track_name')}' at index {track_index}"
     except Exception as e:
         logger.error(f"Error selecting track: {str(e)}")
-        return f"Error selecting track: {str(e)}"
+        raise
 
 @mcp.tool()
 def select_scene(ctx: Context, scene_index: int) -> str:
@@ -1480,7 +1477,7 @@ def select_scene(ctx: Context, scene_index: int) -> str:
         return f"Selected scene '{result.get('scene_name')}' at index {scene_index}"
     except Exception as e:
         logger.error(f"Error selecting scene: {str(e)}")
-        return f"Error selecting scene: {str(e)}"
+        raise
 
 @mcp.tool()
 def select_clip(ctx: Context, track_index: int, clip_index: int) -> str:
@@ -1501,7 +1498,7 @@ def select_clip(ctx: Context, track_index: int, clip_index: int) -> str:
         return f"Selected clip slot at track {track_index}, slot {clip_index} ({has_clip})"
     except Exception as e:
         logger.error(f"Error selecting clip: {str(e)}")
-        return f"Error selecting clip: {str(e)}"
+        raise
 
 # ==================== RECORDING CONTROL ====================
 
@@ -1511,10 +1508,12 @@ def start_recording(ctx: Context) -> str:
     try:
         ableton = get_ableton_connection()
         result = ableton.send_command("start_recording")
-        return "Started recording" if result.get("recording") else "Failed to start recording"
+        if not result.get("recording"):
+            raise RuntimeError("Failed to start recording")
+        return "Started recording"
     except Exception as e:
         logger.error(f"Error starting recording: {str(e)}")
-        return f"Error starting recording: {str(e)}"
+        raise
 
 @mcp.tool()
 def stop_recording(ctx: Context) -> str:
@@ -1525,7 +1524,7 @@ def stop_recording(ctx: Context) -> str:
         return "Stopped recording"
     except Exception as e:
         logger.error(f"Error stopping recording: {str(e)}")
-        return f"Error stopping recording: {str(e)}"
+        raise
 
 @mcp.tool()
 def toggle_session_record(ctx: Context) -> str:
@@ -1534,12 +1533,12 @@ def toggle_session_record(ctx: Context) -> str:
         ableton = get_ableton_connection()
         result = ableton.send_command("toggle_session_record")
         if "error" in result:
-            return result.get("error")
+            raise RuntimeError(result.get("error"))
         state = "on" if result.get("session_record") else "off"
         return f"Session record is now {state}"
     except Exception as e:
         logger.error(f"Error toggling session record: {str(e)}")
-        return f"Error toggling session record: {str(e)}"
+        raise
 
 @mcp.tool()
 def toggle_arrangement_record(ctx: Context) -> str:
@@ -1551,7 +1550,7 @@ def toggle_arrangement_record(ctx: Context) -> str:
         return f"Arrangement record is now {state}"
     except Exception as e:
         logger.error(f"Error toggling arrangement record: {str(e)}")
-        return f"Error toggling arrangement record: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_overdub(ctx: Context, enabled: bool) -> str:
@@ -1565,12 +1564,12 @@ def set_overdub(ctx: Context, enabled: bool) -> str:
         ableton = get_ableton_connection()
         result = ableton.send_command("set_overdub", {"enabled": enabled})
         if "error" in result:
-            return result.get("error")
+            raise RuntimeError(result.get("error"))
         state = "enabled" if result.get("overdub") else "disabled"
         return f"Overdub is now {state}"
     except Exception as e:
         logger.error(f"Error setting overdub: {str(e)}")
-        return f"Error setting overdub: {str(e)}"
+        raise
 
 @mcp.tool()
 def capture_midi(ctx: Context) -> str:
@@ -1581,10 +1580,10 @@ def capture_midi(ctx: Context) -> str:
         if result.get("captured"):
             return "Captured MIDI"
         else:
-            return result.get("error", "Failed to capture MIDI")
+            raise RuntimeError(result.get("error", "Failed to capture MIDI"))
     except Exception as e:
         logger.error(f"Error capturing MIDI: {str(e)}")
-        return f"Error capturing MIDI: {str(e)}"
+        raise
 
 # ==================== ARRANGEMENT VIEW ====================
 
@@ -1597,7 +1596,7 @@ def get_arrangement_length(ctx: Context) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting arrangement length: {str(e)}")
-        return f"Error getting arrangement length: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_arrangement_loop(ctx: Context, start: float, end: float, enabled: bool = True) -> str:
@@ -1619,7 +1618,7 @@ def set_arrangement_loop(ctx: Context, start: float, end: float, enabled: bool =
         return f"Set loop from {result.get('loop_start')} to {result.get('loop_start') + result.get('loop_length')}"
     except Exception as e:
         logger.error(f"Error setting arrangement loop: {str(e)}")
-        return f"Error setting arrangement loop: {str(e)}"
+        raise
 
 @mcp.tool()
 def jump_to_time(ctx: Context, time: float) -> str:
@@ -1635,7 +1634,7 @@ def jump_to_time(ctx: Context, time: float) -> str:
         return f"Jumped to position {result.get('current_time')}"
     except Exception as e:
         logger.error(f"Error jumping to time: {str(e)}")
-        return f"Error jumping to time: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_locators(ctx: Context) -> str:
@@ -1646,7 +1645,7 @@ def get_locators(ctx: Context) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting locators: {str(e)}")
-        return f"Error getting locators: {str(e)}"
+        raise
 
 @mcp.tool()
 def create_locator(ctx: Context, time: float, name: str = "") -> str:
@@ -1663,10 +1662,10 @@ def create_locator(ctx: Context, time: float, name: str = "") -> str:
         if result.get("created"):
             return f"Created locator '{result['name']}' at {result['time']}"
         else:
-            return result.get("error", "Failed to create locator")
+            raise RuntimeError(result.get("error", "Failed to create locator"))
     except Exception as e:
         logger.error(f"Error creating locator: {str(e)}")
-        return f"Error creating locator: {str(e)}"
+        raise
 
 @mcp.tool()
 def delete_locator(ctx: Context, locator_index: int) -> str:
@@ -1682,10 +1681,10 @@ def delete_locator(ctx: Context, locator_index: int) -> str:
         if result.get("deleted"):
             return f"Deleted locator '{result.get('name')}'"
         else:
-            return result.get("error", "Failed to delete locator")
+            raise RuntimeError(result.get("error", "Failed to delete locator"))
     except Exception as e:
         logger.error(f"Error deleting locator: {str(e)}")
-        return f"Error deleting locator: {str(e)}"
+        raise
 
 # ==================== INPUT/OUTPUT ROUTING ====================
 
@@ -1703,7 +1702,7 @@ def get_track_input_routing(ctx: Context, track_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting track input routing: {str(e)}")
-        return f"Error getting track input routing: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_track_output_routing(ctx: Context, track_index: int) -> str:
@@ -1719,7 +1718,7 @@ def get_track_output_routing(ctx: Context, track_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting track output routing: {str(e)}")
-        return f"Error getting track output routing: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_available_inputs(ctx: Context, track_index: int) -> str:
@@ -1735,7 +1734,7 @@ def get_available_inputs(ctx: Context, track_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting available inputs: {str(e)}")
-        return f"Error getting available inputs: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_available_outputs(ctx: Context, track_index: int) -> str:
@@ -1751,7 +1750,7 @@ def get_available_outputs(ctx: Context, track_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting available outputs: {str(e)}")
-        return f"Error getting available outputs: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_track_input_routing(ctx: Context, track_index: int, routing_type: str, routing_channel: str = "") -> str:
@@ -1773,7 +1772,7 @@ def set_track_input_routing(ctx: Context, track_index: int, routing_type: str, r
         return f"Set track {track_index} input to {result.get('input_routing_type')}"
     except Exception as e:
         logger.error(f"Error setting track input routing: {str(e)}")
-        return f"Error setting track input routing: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_track_output_routing(ctx: Context, track_index: int, routing_type: str, routing_channel: str = "") -> str:
@@ -1795,7 +1794,7 @@ def set_track_output_routing(ctx: Context, track_index: int, routing_type: str, 
         return f"Set track {track_index} output to {result.get('output_routing_type')}"
     except Exception as e:
         logger.error(f"Error setting track output routing: {str(e)}")
-        return f"Error setting track output routing: {str(e)}"
+        raise
 
 # ==================== PERFORMANCE & SESSION ====================
 
@@ -1808,10 +1807,10 @@ def get_cpu_load(ctx: Context) -> str:
         if result.get("cpu_load") is not None:
             return f"CPU Load: {result.get('cpu_load')}%"
         else:
-            return "CPU load information not available"
+            raise RuntimeError("CPU load information not available")
     except Exception as e:
         logger.error(f"Error getting CPU load: {str(e)}")
-        return f"Error getting CPU load: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_session_path(ctx: Context) -> str:
@@ -1822,7 +1821,7 @@ def get_session_path(ctx: Context) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting session path: {str(e)}")
-        return f"Error getting session path: {str(e)}"
+        raise
 
 @mcp.tool()
 def is_session_modified(ctx: Context) -> str:
@@ -1834,10 +1833,10 @@ def is_session_modified(ctx: Context) -> str:
             status = "has unsaved changes" if result.get("modified") else "is saved"
             return f"Session {status}"
         else:
-            return "Session modification status not available"
+            raise RuntimeError("Session modification status not available")
     except Exception as e:
         logger.error(f"Error checking session modified: {str(e)}")
-        return f"Error checking session modified: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_metronome_state(ctx: Context) -> str:
@@ -1849,10 +1848,10 @@ def get_metronome_state(ctx: Context) -> str:
             state = "on" if result.get("enabled") else "off"
             return f"Metronome is {state}"
         else:
-            return "Metronome state not available"
+            raise RuntimeError("Metronome state not available")
     except Exception as e:
         logger.error(f"Error getting metronome state: {str(e)}")
-        return f"Error getting metronome state: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_metronome(ctx: Context, enabled: bool) -> str:
@@ -1869,7 +1868,7 @@ def set_metronome(ctx: Context, enabled: bool) -> str:
         return f"Metronome is now {state}"
     except Exception as e:
         logger.error(f"Error setting metronome: {str(e)}")
-        return f"Error setting metronome: {str(e)}"
+        raise
 
 # ==================== AI MUSIC HELPERS ====================
 
@@ -1891,7 +1890,7 @@ def get_scale_notes(ctx: Context, root: int, scale_type: str = "major") -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting scale notes: {str(e)}")
-        return f"Error getting scale notes: {str(e)}"
+        raise
 
 @mcp.tool()
 def quantize_clip_notes(ctx: Context, track_index: int, clip_index: int, grid: float = 0.25) -> str:
@@ -1913,7 +1912,7 @@ def quantize_clip_notes(ctx: Context, track_index: int, clip_index: int, grid: f
         return f"Quantized {result.get('note_count')} notes to {grid} beat grid"
     except Exception as e:
         logger.error(f"Error quantizing clip notes: {str(e)}")
-        return f"Error quantizing clip notes: {str(e)}"
+        raise
 
 @mcp.tool()
 def humanize_clip_timing(ctx: Context, track_index: int, clip_index: int, amount: float = 0.05) -> str:
@@ -1935,7 +1934,7 @@ def humanize_clip_timing(ctx: Context, track_index: int, clip_index: int, amount
         return f"Humanized timing of {result.get('note_count')} notes with amount {amount}"
     except Exception as e:
         logger.error(f"Error humanizing clip timing: {str(e)}")
-        return f"Error humanizing clip timing: {str(e)}"
+        raise
 
 @mcp.tool()
 def humanize_clip_velocity(ctx: Context, track_index: int, clip_index: int, amount: float = 0.1) -> str:
@@ -1957,7 +1956,7 @@ def humanize_clip_velocity(ctx: Context, track_index: int, clip_index: int, amou
         return f"Humanized velocity of {result.get('note_count')} notes with amount {amount}"
     except Exception as e:
         logger.error(f"Error humanizing clip velocity: {str(e)}")
-        return f"Error humanizing clip velocity: {str(e)}"
+        raise
 
 @mcp.tool()
 def generate_drum_pattern(ctx: Context, track_index: int, clip_index: int, style: str = "basic", length: float = 4.0) -> str:
@@ -1981,7 +1980,7 @@ def generate_drum_pattern(ctx: Context, track_index: int, clip_index: int, style
         return f"Generated {style} drum pattern with {result.get('note_count')} notes"
     except Exception as e:
         logger.error(f"Error generating drum pattern: {str(e)}")
-        return f"Error generating drum pattern: {str(e)}"
+        raise
 
 @mcp.tool()
 def generate_bassline(ctx: Context, track_index: int, clip_index: int, root: int = 36, scale_type: str = "minor", length: float = 4.0) -> str:
@@ -2007,7 +2006,7 @@ def generate_bassline(ctx: Context, track_index: int, clip_index: int, root: int
         return f"Generated {scale_type} bassline with {result.get('note_count')} notes"
     except Exception as e:
         logger.error(f"Error generating bassline: {str(e)}")
-        return f"Error generating bassline: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_browser_tree(ctx: Context, category_type: str = "all") -> str:
@@ -2064,13 +2063,13 @@ def get_browser_tree(ctx: Context, category_type: str = "all") -> str:
         error_msg = str(e)
         if "Browser is not available" in error_msg:
             logger.error(f"Browser is not available in Ableton: {error_msg}")
-            return f"Error: The Ableton browser is not available. Make sure Ableton Live is fully loaded and try again."
+            raise RuntimeError("Error: The Ableton browser is not available. Make sure Ableton Live is fully loaded and try again.") from e
         elif "Could not access Live application" in error_msg:
             logger.error(f"Could not access Live application: {error_msg}")
-            return f"Error: Could not access the Ableton Live application. Make sure Ableton Live is running and the Remote Script is loaded."
+            raise RuntimeError("Error: Could not access the Ableton Live application. Make sure Ableton Live is running and the Remote Script is loaded.") from e
         else:
             logger.error(f"Error getting browser tree: {error_msg}")
-            return f"Error getting browser tree: {error_msg}"
+            raise RuntimeError(f"Error getting browser tree: {error_msg}") from e
 
 @mcp.tool()
 def get_browser_items_at_path(ctx: Context, path: str) -> str:
@@ -2091,7 +2090,7 @@ def get_browser_items_at_path(ctx: Context, path: str) -> str:
         if "error" in result and "available_categories" in result:
             error = result.get("error", "")
             available_cats = result.get("available_categories", [])
-            return (f"Error: {error}\n"
+            raise RuntimeError(f"Error: {error}\n"
                    f"Available browser categories: {', '.join(available_cats)}")
         
         return json.dumps(result, indent=2)
@@ -2099,19 +2098,19 @@ def get_browser_items_at_path(ctx: Context, path: str) -> str:
         error_msg = str(e)
         if "Browser is not available" in error_msg:
             logger.error(f"Browser is not available in Ableton: {error_msg}")
-            return f"Error: The Ableton browser is not available. Make sure Ableton Live is fully loaded and try again."
+            raise RuntimeError("Error: The Ableton browser is not available. Make sure Ableton Live is fully loaded and try again.") from e
         elif "Could not access Live application" in error_msg:
             logger.error(f"Could not access Live application: {error_msg}")
-            return f"Error: Could not access the Ableton Live application. Make sure Ableton Live is running and the Remote Script is loaded."
+            raise RuntimeError("Error: Could not access the Ableton Live application. Make sure Ableton Live is running and the Remote Script is loaded.") from e
         elif "Unknown or unavailable category" in error_msg:
             logger.error(f"Invalid browser category: {error_msg}")
-            return f"Error: {error_msg}. Please check the available categories using get_browser_tree."
+            raise RuntimeError(f"Error: {error_msg}. Please check the available categories using get_browser_tree.") from e
         elif "Path part" in error_msg and "not found" in error_msg:
             logger.error(f"Path not found: {error_msg}")
-            return f"Error: {error_msg}. Please check the path and try again."
+            raise RuntimeError(f"Error: {error_msg}. Please check the path and try again.") from e
         else:
             logger.error(f"Error getting browser items at path: {error_msg}")
-            return f"Error getting browser items at path: {error_msg}"
+            raise RuntimeError(f"Error getting browser items at path: {error_msg}") from e
 
 @mcp.tool()
 def load_drum_kit(ctx: Context, track_index: int, rack_uri: str, kit_path: str) -> str:
@@ -2133,7 +2132,7 @@ def load_drum_kit(ctx: Context, track_index: int, rack_uri: str, kit_path: str) 
         })
         
         if not result.get("loaded", False):
-            return f"Failed to load drum rack with URI '{rack_uri}'"
+            raise RuntimeError(f"Failed to load drum rack with URI '{rack_uri}'")
         
         # Step 2: Get the drum kit items at the specified path
         kit_result = ableton.send_command("get_browser_items_at_path", {
@@ -2141,14 +2140,14 @@ def load_drum_kit(ctx: Context, track_index: int, rack_uri: str, kit_path: str) 
         })
         
         if "error" in kit_result:
-            return f"Loaded drum rack but failed to find drum kit: {kit_result.get('error')}"
+            raise RuntimeError(f"Loaded drum rack but failed to find drum kit: {kit_result.get('error')}")
         
         # Step 3: Find a loadable drum kit
         kit_items = kit_result.get("items", [])
         loadable_kits = [item for item in kit_items if item.get("is_loadable", False)]
         
         if not loadable_kits:
-            return f"Loaded drum rack but no loadable drum kits found at '{kit_path}'"
+            raise RuntimeError(f"Loaded drum rack but no loadable drum kits found at '{kit_path}'")
         
         # Step 4: Load the first loadable kit
         kit_uri = loadable_kits[0].get("uri")
@@ -2160,7 +2159,7 @@ def load_drum_kit(ctx: Context, track_index: int, rack_uri: str, kit_path: str) 
         return f"Loaded drum rack and kit '{loadable_kits[0].get('name')}' on track {track_index}"
     except Exception as e:
         logger.error(f"Error loading drum kit: {str(e)}")
-        return f"Error loading drum kit: {str(e)}"
+        raise
 
 # ==================== MASTER TRACK CONTROL ====================
 
@@ -2173,7 +2172,7 @@ def get_master_info(ctx: Context) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting master info: {str(e)}")
-        return f"Error getting master info: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_master_volume(ctx: Context, volume: float) -> str:
@@ -2185,13 +2184,13 @@ def set_master_volume(ctx: Context, volume: float) -> str:
     """
     try:
         if not 0 <= volume <= 1:
-            return "Error: Volume must be between 0.0 and 1.0"
+            raise RuntimeError("Error: Volume must be between 0.0 and 1.0")
         ableton = get_ableton_connection()
         result = ableton.send_command("set_master_volume", {"volume": volume})
         return f"Master volume set to {result.get('volume', volume):.2f}"
     except Exception as e:
         logger.error(f"Error setting master volume: {str(e)}")
-        return f"Error setting master volume: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_master_pan(ctx: Context, pan: float) -> str:
@@ -2203,13 +2202,13 @@ def set_master_pan(ctx: Context, pan: float) -> str:
     """
     try:
         if not -1 <= pan <= 1:
-            return "Error: Pan must be between -1.0 and 1.0"
+            raise RuntimeError("Error: Pan must be between -1.0 and 1.0")
         ableton = get_ableton_connection()
         result = ableton.send_command("set_master_pan", {"pan": pan})
         return f"Master pan set to {result.get('panning', pan):.2f}"
     except Exception as e:
         logger.error(f"Error setting master pan: {str(e)}")
-        return f"Error setting master pan: {str(e)}"
+        raise
 
 # ==================== BROWSER SEARCH & NAVIGATION ====================
 
@@ -2225,11 +2224,11 @@ def browse_path(ctx: Context, path: list) -> str:
         ableton = get_ableton_connection()
         result = ableton.send_command("browse_path", {"path": path})
         if "error" in result:
-            return f"Error: {result.get('error')}. Available categories: {result.get('available_categories', [])}"
+            raise RuntimeError(f"Error: {result.get('error')}. Available categories: {result.get('available_categories', [])}")
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error browsing path: {str(e)}")
-        return f"Error browsing path: {str(e)}"
+        raise
 
 @mcp.tool()
 def search_browser(ctx: Context, query: str, category: str = "all") -> str:
@@ -2247,7 +2246,7 @@ def search_browser(ctx: Context, query: str, category: str = "all") -> str:
             "category": category
         })
         if "error" in result:
-            return f"Error: {result.get('error')}"
+            raise RuntimeError(f"Error: {result.get('error')}")
 
         count = result.get('result_count', 0)
         if count == 0:
@@ -2256,7 +2255,7 @@ def search_browser(ctx: Context, query: str, category: str = "all") -> str:
         return f"Found {count} results for '{query}':\n" + json.dumps(result.get('results', []), indent=2)
     except Exception as e:
         logger.error(f"Error searching browser: {str(e)}")
-        return f"Error searching browser: {str(e)}"
+        raise
 
 @mcp.tool()
 def load_item_to_track(ctx: Context, track_index: int, uri: str) -> str:
@@ -2274,11 +2273,11 @@ def load_item_to_track(ctx: Context, track_index: int, uri: str) -> str:
             "uri": uri
         })
         if "error" in result:
-            return f"Error: {result.get('error')}"
+            raise RuntimeError(f"Error: {result.get('error')}")
         return f"Loaded '{result.get('item_name')}' on track '{result.get('track_name')}'"
     except Exception as e:
         logger.error(f"Error loading item to track: {str(e)}")
-        return f"Error loading item to track: {str(e)}"
+        raise
 
 @mcp.tool()
 def load_item_to_return(ctx: Context, return_index: int, uri: str) -> str:
@@ -2296,11 +2295,11 @@ def load_item_to_return(ctx: Context, return_index: int, uri: str) -> str:
             "item_uri": uri
         })
         if "error" in result:
-            return f"Error: {result.get('error')}"
+            raise RuntimeError(f"Error: {result.get('error')}")
         return f"Loaded '{result.get('item_name')}' on return track '{result.get('return_track_name')}'"
     except Exception as e:
         logger.error(f"Error loading item to return track: {str(e)}")
-        return f"Error loading item to return track: {str(e)}"
+        raise
 
 # ==================== AUDIO CLIP EDITING ====================
 
@@ -2322,7 +2321,7 @@ def get_clip_gain(ctx: Context, track_index: int, clip_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting clip gain: {str(e)}")
-        return f"Error getting clip gain: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_clip_pitch(ctx: Context, track_index: int, clip_index: int) -> str:
@@ -2342,7 +2341,7 @@ def get_clip_pitch(ctx: Context, track_index: int, clip_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting clip pitch: {str(e)}")
-        return f"Error getting clip pitch: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_clip_gain(ctx: Context, track_index: int, clip_index: int, gain: float) -> str:
@@ -2362,11 +2361,11 @@ def set_clip_gain(ctx: Context, track_index: int, clip_index: int, gain: float) 
             "gain": gain
         })
         if "error" in result:
-            return f"Error: {result.get('error')}"
+            raise RuntimeError(f"Error: {result.get('error')}")
         return f"Set clip gain to {gain}dB"
     except Exception as e:
         logger.error(f"Error setting clip gain: {str(e)}")
-        return f"Error setting clip gain: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_clip_pitch(ctx: Context, track_index: int, clip_index: int, pitch: int) -> str:
@@ -2386,11 +2385,11 @@ def set_clip_pitch(ctx: Context, track_index: int, clip_index: int, pitch: int) 
             "pitch": pitch
         })
         if "error" in result:
-            return f"Error: {result.get('error')}"
+            raise RuntimeError(f"Error: {result.get('error')}")
         return f"Set clip pitch to {pitch} semitones"
     except Exception as e:
         logger.error(f"Error setting clip pitch: {str(e)}")
-        return f"Error setting clip pitch: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_clip_warp_mode(ctx: Context, track_index: int, clip_index: int, warp_mode: str) -> str:
@@ -2410,11 +2409,11 @@ def set_clip_warp_mode(ctx: Context, track_index: int, clip_index: int, warp_mod
             "warp_mode": warp_mode
         })
         if "error" in result:
-            return f"Error: {result.get('error')}"
+            raise RuntimeError(f"Error: {result.get('error')}")
         return f"Set clip warp mode to {warp_mode}"
     except Exception as e:
         logger.error(f"Error setting warp mode: {str(e)}")
-        return f"Error setting warp mode: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_clip_warp_info(ctx: Context, track_index: int, clip_index: int) -> str:
@@ -2434,7 +2433,7 @@ def get_clip_warp_info(ctx: Context, track_index: int, clip_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting warp info: {str(e)}")
-        return f"Error getting warp info: {str(e)}"
+        raise
 
 # ==================== WARP MARKERS ====================
 
@@ -2456,7 +2455,7 @@ def get_warp_markers(ctx: Context, track_index: int, clip_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting warp markers: {str(e)}")
-        return f"Error getting warp markers: {str(e)}"
+        raise
 
 @mcp.tool()
 def add_warp_marker(ctx: Context, track_index: int, clip_index: int, beat_time: float, sample_time: float = None) -> str:
@@ -2482,7 +2481,7 @@ def add_warp_marker(ctx: Context, track_index: int, clip_index: int, beat_time: 
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error adding warp marker: {str(e)}")
-        return f"Error adding warp marker: {str(e)}"
+        raise
 
 @mcp.tool()
 def delete_warp_marker(ctx: Context, track_index: int, clip_index: int, beat_time: float) -> str:
@@ -2504,7 +2503,7 @@ def delete_warp_marker(ctx: Context, track_index: int, clip_index: int, beat_tim
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error deleting warp marker: {str(e)}")
-        return f"Error deleting warp marker: {str(e)}"
+        raise
 
 # ==================== CLIP AUTOMATION ====================
 
@@ -2528,7 +2527,7 @@ def get_clip_automation(ctx: Context, track_index: int, clip_index: int, paramet
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting clip automation: {str(e)}")
-        return f"Error getting clip automation: {str(e)}"
+        raise
 
 @mcp.tool()
 def set_clip_automation(ctx: Context, track_index: int, clip_index: int, parameter_name: str, envelope_data: list) -> str:
@@ -2550,11 +2549,11 @@ def set_clip_automation(ctx: Context, track_index: int, clip_index: int, paramet
             "envelope_data": envelope_data
         })
         if "error" in result:
-            return f"Error: {result.get('error')}"
+            raise RuntimeError(f"Error: {result.get('error')}")
         return f"Set automation with {result.get('points_added', 0)} points"
     except Exception as e:
         logger.error(f"Error setting clip automation: {str(e)}")
-        return f"Error setting clip automation: {str(e)}"
+        raise
 
 @mcp.tool()
 def clear_clip_automation(ctx: Context, track_index: int, clip_index: int, parameter_name: str) -> str:
@@ -2574,11 +2573,11 @@ def clear_clip_automation(ctx: Context, track_index: int, clip_index: int, param
             "parameter_name": parameter_name
         })
         if "error" in result:
-            return f"Error: {result.get('error')}"
+            raise RuntimeError(f"Error: {result.get('error')}")
         return f"Cleared automation for {parameter_name}"
     except Exception as e:
         logger.error(f"Error clearing clip automation: {str(e)}")
-        return f"Error clearing clip automation: {str(e)}"
+        raise
 
 # ==================== GROUP TRACKS ====================
 
@@ -2598,11 +2597,11 @@ def create_group_track(ctx: Context, track_indices: list, name: str = "Group") -
             "name": name
         })
         if "error" in result:
-            return f"Error: {result.get('error')}"
+            raise RuntimeError(f"Error: {result.get('error')}")
         return f"Created group '{name}' at index {result.get('group_track_index')}"
     except Exception as e:
         logger.error(f"Error creating group track: {str(e)}")
-        return f"Error creating group track: {str(e)}"
+        raise
 
 @mcp.tool()
 def fold_track(ctx: Context, track_index: int) -> str:
@@ -2616,11 +2615,11 @@ def fold_track(ctx: Context, track_index: int) -> str:
         ableton = get_ableton_connection()
         result = ableton.send_command("fold_track", {"track_index": track_index})
         if "error" in result:
-            return f"Error: {result.get('error')}"
+            raise RuntimeError(f"Error: {result.get('error')}")
         return f"Folded track {track_index}"
     except Exception as e:
         logger.error(f"Error folding track: {str(e)}")
-        return f"Error folding track: {str(e)}"
+        raise
 
 @mcp.tool()
 def unfold_track(ctx: Context, track_index: int) -> str:
@@ -2634,11 +2633,11 @@ def unfold_track(ctx: Context, track_index: int) -> str:
         ableton = get_ableton_connection()
         result = ableton.send_command("unfold_track", {"track_index": track_index})
         if "error" in result:
-            return f"Error: {result.get('error')}"
+            raise RuntimeError(f"Error: {result.get('error')}")
         return f"Unfolded track {track_index}"
     except Exception as e:
         logger.error(f"Error unfolding track: {str(e)}")
-        return f"Error unfolding track: {str(e)}"
+        raise
 
 # ==================== TRACK MONITORING ====================
 
@@ -2658,11 +2657,11 @@ def set_track_monitoring(ctx: Context, track_index: int, monitoring: str) -> str
             "monitoring": monitoring
         })
         if "error" in result:
-            return f"Error: {result.get('error')}"
+            raise RuntimeError(f"Error: {result.get('error')}")
         return f"Set track {track_index} monitoring to {monitoring}"
     except Exception as e:
         logger.error(f"Error setting track monitoring: {str(e)}")
-        return f"Error setting track monitoring: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_track_monitoring(ctx: Context, track_index: int) -> str:
@@ -2678,7 +2677,7 @@ def get_track_monitoring(ctx: Context, track_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting track monitoring: {str(e)}")
-        return f"Error getting track monitoring: {str(e)}"
+        raise
 
 # ==================== DEVICE PRESETS & RACK CHAINS ====================
 
@@ -2700,7 +2699,7 @@ def get_device_by_name(ctx: Context, track_index: int, device_name: str) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting device by name: {str(e)}")
-        return f"Error getting device by name: {str(e)}"
+        raise
 
 @mcp.tool()
 def get_rack_chains(ctx: Context, track_index: int, device_index: int) -> str:
@@ -2720,7 +2719,7 @@ def get_rack_chains(ctx: Context, track_index: int, device_index: int) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting rack chains: {str(e)}")
-        return f"Error getting rack chains: {str(e)}"
+        raise
 
 @mcp.tool()
 def select_rack_chain(ctx: Context, track_index: int, device_index: int, chain_index: int) -> str:
@@ -2740,11 +2739,11 @@ def select_rack_chain(ctx: Context, track_index: int, device_index: int, chain_i
             "chain_index": chain_index
         })
         if "error" in result:
-            return f"Error: {result.get('error')}"
+            raise RuntimeError(f"Error: {result.get('error')}")
         return f"Selected chain '{result.get('chain_name')}'"
     except Exception as e:
         logger.error(f"Error selecting rack chain: {str(e)}")
-        return f"Error selecting rack chain: {str(e)}"
+        raise
 
 # ==================== GROOVE POOL ====================
 
@@ -2757,7 +2756,7 @@ def get_groove_pool(ctx: Context) -> str:
         return json.dumps(result, indent=2)
     except Exception as e:
         logger.error(f"Error getting groove pool: {str(e)}")
-        return f"Error getting groove pool: {str(e)}"
+        raise
 
 @mcp.tool()
 def apply_groove(ctx: Context, track_index: int, clip_index: int, groove_index: int) -> str:
@@ -2777,11 +2776,11 @@ def apply_groove(ctx: Context, track_index: int, clip_index: int, groove_index: 
             "groove_index": groove_index
         })
         if "error" in result:
-            return f"Error: {result.get('error')}"
+            raise RuntimeError(f"Error: {result.get('error')}")
         return f"Applied groove '{result.get('groove_name')}' to clip"
     except Exception as e:
         logger.error(f"Error applying groove: {str(e)}")
-        return f"Error applying groove: {str(e)}"
+        raise
 
 @mcp.tool()
 def commit_groove(ctx: Context, track_index: int, clip_index: int) -> str:
@@ -2799,11 +2798,11 @@ def commit_groove(ctx: Context, track_index: int, clip_index: int) -> str:
             "clip_index": clip_index
         })
         if "error" in result:
-            return f"Error: {result.get('error')}"
+            raise RuntimeError(f"Error: {result.get('error')}")
         return "Committed groove to clip"
     except Exception as e:
         logger.error(f"Error committing groove: {str(e)}")
-        return f"Error committing groove: {str(e)}"
+        raise
 
 def _call_live(command: str, **params) -> str:
     result = get_ableton_connection().send_command(command, params)

@@ -3,7 +3,7 @@
 **Control Ableton Live with AI assistants like Claude, GPT, or any LLM.**
 
 AbletonMCP offers two interfaces with different command sets.
-- **MCP Server** - [261 registered tools](TOOLS.md#all-mcp-tools) for Codex, Claude Desktop and other clients
+- **MCP Server** - [265 registered tools](TOOLS.md#all-mcp-tools) for Codex, Claude Desktop and other clients
 - **REST API** - For any LLM with function calling (Ollama, GPT, etc.)
 
 ---
@@ -693,15 +693,15 @@ curl -X POST http://localhost:8000/api/command \
 | `fold_track` | Collapse group | `track_index` |
 | `unfold_track` | Expand group | `track_index` |
 
-To create a group, select its tracks in Live and press Cmd+G on macOS or Ctrl+G on Windows. The compatibility command `create_group_track` reports this manual step. On Live 12.4.25b3, `ungroup_tracks` reported “Ungrouping not supported in this Ableton version” for a real group. Select the group and press Cmd+Shift+G on macOS or Ctrl+Shift+G on Windows.
+To create a group, select its member tracks in Live and press Cmd+G on Mac or Ctrl+G on Windows. The `create_group_track` tool returns those instructions. On Live 12.4.25b3, `ungroup_tracks` reports that ungrouping is unavailable. On the tested Mac, selecting the group header and pressing Cmd+Shift+G restored the member tracks to their original level.
 
 ### Track Capabilities
 
 | Command | Description | Parameters |
 |---------|-------------|------------|
 | `get_track_capabilities` | Get track features | `track_index` |
-| `get_track_delay` | Get track delay (ms) | `track_index` |
-| `set_track_delay` | Set track delay | `track_index`, `delay_ms` |
+| `get_track_delay` | Read track delay in ms if exposed by Live. Unavailable on 12.4.25b3. | `track_index` |
+| `set_track_delay` | Set track delay in ms if exposed by Live. Unavailable on 12.4.25b3. | `track_index`, `delay_ms` |
 | `get_track_output_meter` | Get meter level | `track_index` |
 
 ### Session Info
@@ -1317,3 +1317,5 @@ See the [MCP tool index](TOOLS.md#all-mcp-tools). To list the separate REST comm
 ```bash
 curl http://localhost:8000/api/commands
 ```
+
+On macOS 27.3 with Live 12.4.25b3, a real group accepted fold and unfold. An ordinary track rejected folding. Programmatic ungroup, track delay and view zoom were unavailable on that beta. Select the group header and press Cmd+Shift+G to ungroup in Live on Mac.

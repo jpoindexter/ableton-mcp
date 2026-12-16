@@ -25,6 +25,27 @@ def remote(monkeypatch):
     return instance
 
 
+def test_move_device_uses_final_index_and_checks_live_order(remote):
+    a, b, c = object(), object(), object()
+    track = SimpleNamespace(devices=[a, b, c])
+
+    def move(device, target, slot):
+        following = target.devices[slot] if slot < len(target.devices) else None
+        target.devices.remove(device)
+        if following is None:
+            target.devices.append(device)
+        else:
+            target.devices.insert(target.devices.index(following), device)
+
+    remote._song = SimpleNamespace(tracks=[track], move_device=move)
+    for source, dest, expected in [(0, 1, [b, a, c]), (1, 0, [a, b, c]), (0, 3, [b, c, a])]:
+        assert remote._move_device(0, source, dest) == {"success": True}
+        assert track.devices == expected
+
+    remote._song.move_device = Mock()
+    assert "error" in remote._move_device(0, 0, 1)
+
+
 @pytest.mark.asyncio
 async def test_every_remote_command_has_a_tool(remote):
     source = Path(sys.modules[remote.__module__].__file__).read_text()
@@ -87,6 +108,9 @@ def test_browser_routes(remote):
         is_device=True,
         children=[],
     )
+    preset = SimpleNamespace(name="Bright.adv", uri="preset:bright", is_loadable=True,
+                             is_folder=False, is_device=False)
+    plugin.children.append(preset)
     folder = SimpleNamespace(
         name="Plug-Ins", children=[plugin], uri="query:Plugins", is_folder=True
     )
@@ -99,6 +123,11 @@ def test_browser_routes(remote):
     )
     assert remote._browse_path(["plugins"])["items"][0]["uri"] == plugin.uri
     assert remote._search_browser("synth", "plugins")["result_count"] == 1
+    assert remote._search_browser("bright", "plugins")["results"] == [{
+        "name": preset.name, "uri": preset.uri, "category": "plugins",
+        "is_loadable": True, "is_device": False,
+    }]
+    assert remote._search_browser("bright", "instruments")["result_count"] == 0
     assert remote._get_browser_item(None, "plugins/Synth")["found"]
     result = remote._process_command(
         {
@@ -108,6 +137,23 @@ def test_browser_routes(remote):
     )
     assert result["status"] == "success", result
     browser.load_item.assert_called_once_with(plugin)
+
+
+def test_device_preset_search_respects_depth_and_result_limits(remote):
+    def item(name, children=(), is_device=False):
+        return SimpleNamespace(name=name, children=children, is_device=is_device, is_folder=False)
+
+    branch = item("Match at depth 4", [item("Match beyond depth limit")], is_device=True)
+    for _ in range(4):
+        branch = item("Device", [branch], is_device=True)
+    presets = [item(f"Match {index}") for index in range(60)]
+    root = SimpleNamespace(children=[branch, item("Other device", presets, is_device=True)])
+    remote.application = lambda: SimpleNamespace(browser=SimpleNamespace(audio_effects=root))
+    found = remote._search_browser("match", "audio_effects")
+    assert found["result_count"] == 50
+    assert [row["name"] for row in found["results"]] == [
+        "Match at depth 4", *(preset.name for preset in presets[:49])
+    ]
 
 
 def test_audio_import_rejects_occupied_slot(remote, tmp_path):
@@ -312,3 +358,12 @@ def test_pending_mute_rechecks_set_inside_scheduled_callback(remote):
     result = remote._process_command({"type": "set_tempo", "params": {"target": target, "tempo": 125}})
     assert result["status"] == "error" and "Set changed" in result["message"]
     assert a.tempo == b.tempo == 120
+
+
+@pytest.mark.asyncio
+async def test_old_tool_propagates_live_error(monkeypatch):
+    connection = Mock()
+    connection.send_command.side_effect = ValueError("Track index out of range")
+    monkeypatch.setattr(server, "get_ableton_connection", lambda: connection)
+    with pytest.raises(Exception, match="Track index out of range"):
+        await server.mcp.call_tool("get_track_info", {"track_index": 9})

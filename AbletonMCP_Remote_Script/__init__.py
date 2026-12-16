@@ -37,6 +37,7 @@ class AbletonMCP(ControlSurface):
 
         # Cache the song reference for easier access
         self._song = self.song()
+        self._clip_references = {}
         self._chat_instance = os.urandom(16).hex()
 
         # Start the socket server
@@ -264,10 +265,6 @@ class AbletonMCP(ControlSurface):
                 track_index = params.get("track_index", 0)
                 clip_index = params.get("clip_index", 0)
                 response["result"] = self._get_clip_notes(track_index, clip_index)
-            elif command_type == "get_clip_info":
-                track_index = params.get("track_index", 0)
-                clip_index = params.get("clip_index", 0)
-                response["result"] = self._get_clip_info(track_index, clip_index)
             elif command_type == "get_device_parameters":
                 track_index = params.get("track_index", 0)
                 device_index = params.get("device_index", 0)
@@ -565,14 +562,14 @@ class AbletonMCP(ControlSurface):
                 scale_type = params.get("scale_type", "major")
                 response["result"] = self._get_scale_notes(root, scale_type)
             # Commands that modify Live's state should be scheduled on the main thread
-            elif command_type in ["get_chat_context", "apply_chat_mute", "create_midi_track", "create_audio_track", "set_track_name",
+            elif command_type in ["get_chat_context", "apply_chat_mute", "get_clip_info", "place_session_clip", "create_midi_track", "create_audio_track", "set_track_name",
                                  "set_track_mute", "set_track_solo", "set_track_arm",
                                  "set_track_volume", "set_track_pan",
                                  "delete_track", "duplicate_track", "set_track_color",
                                  "create_clip", "create_audio_clip", "delete_clip", "add_notes_to_clip", "set_clip_name",
                                  "duplicate_clip", "set_clip_color", "set_clip_loop",
                                  "remove_notes", "remove_all_notes", "transpose_notes",
-                                 "set_tempo", "fire_clip", "stop_clip",
+                                 "set_tempo", "fire_clip", "stop_clip", "set_clip_slot_stop_button",
                                  "start_playback", "stop_playback", "load_browser_item",
                                  "load_instrument_or_effect", "load_browser_item_to_return",
                                  "set_master_volume", "set_master_pan",
@@ -728,6 +725,17 @@ class AbletonMCP(ControlSurface):
                                 raise ValueError("Set changed. The tempo edit was stopped.")
                             tempo = params.get("tempo", 120.0)
                             result = self._set_tempo(tempo)
+                        elif command_type == "get_clip_info":
+                            result = self._get_clip_info(params.get("track_index", 0), params.get("clip_index", 0))
+                        elif command_type == "place_session_clip":
+                            result = self._place_session_clip(
+                                params["target"], params["track_index"], params["clip_index"],
+                                params["source_ref"], params["start_beat"]
+                            )
+                        elif command_type == "set_clip_slot_stop_button":
+                            result = self._set_clip_slot_stop_button(
+                                params["track_index"], params["clip_index"], params["has_stop_button"]
+                            )
                         elif command_type == "fire_clip":
                             track_index = params.get("track_index", 0)
                             clip_index = params.get("clip_index", 0)
@@ -1682,9 +1690,8 @@ class AbletonMCP(ControlSurface):
                         "is_device": item.is_device if hasattr(item, 'is_device') else False
                     })
 
-                # Recurse into children
-                if hasattr(item, 'children') and (item.is_folder if hasattr(item, 'is_folder') else True):
-                    for child in item.children:
+                if depth < 4 and (getattr(item, 'is_folder', True) or getattr(item, 'is_device', False)):
+                    for child in getattr(item, 'children', ()):
                         search_recursive(child, cat_name, depth + 1)
                         if len(results) >= 50:
                             break
@@ -2094,6 +2101,14 @@ class AbletonMCP(ControlSurface):
                 "color_index": clip.color_index
             }
 
+            if clip.is_midi_clip:
+                address = (track_index, clip_index)
+                observed = self._clip_references.get(address)
+                if observed is None or observed[0] != clip:
+                    observed = (clip, os.urandom(16).hex())
+                    self._clip_references[address] = observed
+                result["source_ref"] = observed[1]
+
             # Add warp mode for audio clips
             if clip.is_audio_clip:
                 result["warping"] = clip.warping
@@ -2356,6 +2371,49 @@ class AbletonMCP(ControlSurface):
             self.log_message("Error setting tempo: " + str(e))
             raise
     
+    def _place_session_clip(self, target, track_index, clip_index, source_ref, start_beat):
+        if target != self._get_chat_context()["target"]:
+            raise ValueError("Set changed. Read the current Set and source again.")
+        if type(track_index) is not int or type(clip_index) is not int:
+            raise ValueError("Track and clip indices must be integers")
+        if type(start_beat) not in (int, float) or not math.isfinite(start_beat) or start_beat < 0:
+            raise ValueError("Start beat must be finite and nonnegative")
+        slot = self._validate_clip_slot(track_index, clip_index)
+        if not slot.has_clip:
+            raise ValueError("The Session source slot is empty")
+        clip = slot.clip
+        if not clip.is_midi_clip or clip.is_recording:
+            raise ValueError("Choose a finished Session MIDI clip")
+        if self._clip_references.get((track_index, clip_index)) != (clip, source_ref):
+            raise ValueError("Source changed. Read get_clip_info again.")
+        track = self._song.tracks[track_index]
+        existing = tuple(track.arrangement_clips)
+        span = max(clip.length, clip.end_time - clip.start_marker)
+        end = start_beat + span
+        if not math.isfinite(end) or end <= start_beat:
+            raise ValueError("The placement needs a finite, positive span")
+        if any(c.start_time < end and start_beat < c.end_time for c in existing):
+            raise ValueError("The requested Arrangement span is occupied")
+        track.duplicate_clip_to_arrangement(clip, start_beat)
+        added = [c for c in track.arrangement_clips if c not in existing]
+        if len(added) != 1:
+            raise RuntimeError("Placement sent. Inspect Arrangement before retrying.")
+        placed = added[0]
+        return {"track_index": track_index, "clip_index": clip_index,
+                "start_beat": placed.start_time, "end_beat": placed.end_time}
+
+    def _set_clip_slot_stop_button(self, track_index, clip_index, has_stop_button):
+        if type(track_index) is not int or type(clip_index) is not int:
+            raise ValueError("Track and clip indices must be integers")
+        if type(has_stop_button) is not bool:
+            raise ValueError("has_stop_button must be a boolean")
+        slot = self._validate_clip_slot(track_index, clip_index)
+        if slot.has_clip:
+            raise ValueError("Stop button can only be changed on an empty Session slot")
+        slot.has_stop_button = has_stop_button
+        return {"track_index": track_index, "clip_index": clip_index,
+                "has_stop_button": bool(slot.has_stop_button)}
+
     def _fire_clip(self, track_index, clip_index):
         """Fire a clip"""
         try:
@@ -6081,11 +6139,20 @@ class AbletonMCP(ControlSurface):
             return {"error": str(e)}
 
     def _move_device(self, track_index, device_index, new_index):
-        """Move device to new position"""
+        """Move a device to its final index within the same track."""
         try:
             track = list(self._song.tracks)[track_index]
-            device = list(track.devices)[device_index]
-            self._song.move_device(device, track, new_index)
+            devices = list(track.devices)
+            if not 0 <= device_index < len(devices) or not 0 <= new_index <= len(devices):
+                raise IndexError("Device index out of range")
+            # Live also accepts the insertion slot past the last device for append.
+            final_index = min(new_index, len(devices) - 1)
+            if device_index != final_index:
+                device = devices[device_index]
+                insertion_slot = final_index + 1 if device_index < final_index else final_index
+                self._song.move_device(device, track, insertion_slot)
+                if track.devices[final_index] != device:
+                    raise RuntimeError("Live did not move the device to the requested index")
             return {"success": True}
         except Exception as e:
             return {"error": str(e)}

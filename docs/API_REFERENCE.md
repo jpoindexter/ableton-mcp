@@ -1476,3 +1476,15 @@ Use `GET /api/commands` to list all available commands.
   "count": 89
 }
 ```
+
+### Discover generic command arguments
+
+Fetch `GET /tools`. Its `commands` object maps command names to JSON parameter schemas. Pick a name, check the required properties and send `{"command": "get_device_view_state", "params": {"track_index": 0, "device_index": 0}}` to the returned `endpoint`. Choose a track that contains a device. The existing `tools` array still advertises the generic `ableton_command` function.
+
+On the generic endpoint, `set_track_monitoring` takes a mode name such as `"off"`, and `set_clip_warp_mode` takes a mode name such as `"tones"`. For a browser lookup, supply a path or URI to `get_browser_item`. Pass the loadable item's returned URI as `item_uri` to `load_browser_item`.
+
+Local file import (`create_audio_clip`) takes an absolute path on the Live machine. Use the local stdio connection for that operation. The REST allowlist also leaves Set-bound chat identity and confirmation with the companion. A lost response to an edit leaves its outcome unknown. Read the Set before retrying.
+
+For `move_device`, `device_index` identifies the device and `new_index` is its zero-based position in the resulting chain. For example, moving slot 0 to slot 1 in a chain containing Utility followed by Amp leaves Amp first and Utility second. The Remote Script checks that the moved device occupies the requested position before reporting success.
+
+Generic creation commands use Live's default name. Rename the resulting object with its dedicated tool. Generic clip duplication uses the next free slot, device toggle flips the current setting, and note shifting addresses the entire clip. Requests for an unsupported destination or range return a validation error. Read back the target after a write.

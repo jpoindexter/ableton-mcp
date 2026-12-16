@@ -2,7 +2,7 @@
 
 AbletonMCP connects Codex, Claude Desktop and other MCP clients to Ableton Live.
 
-**263 registered MCP tools in this checkout** cover 260 Remote Script commands plus three shortcuts for loading items and drum kits. See the [tool index](docs/TOOLS.md#all-mcp-tools) for exact arguments.
+**265 registered MCP tools in this checkout** cover 262 Remote Script commands plus three shortcuts for loading items and drum kits. See the [tool index](docs/TOOLS.md#all-mcp-tools) for exact arguments.
 
 Version 2.1.0 adds local audio import, plug-in browsing, and 133 MCP tools for working with clips, tracks, automation, routing, and more. See the [changelog](CHANGELOG.md#210---2026-12-15) for upgrade notes.
 

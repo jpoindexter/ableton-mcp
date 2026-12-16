@@ -1,6 +1,6 @@
 # AbletonMCP Tool Reference
 
-The [full index](#all-mcp-tools) lists the 263 tools registered by this checkout. The sections below give examples for common operations. Use the connected server's `tools/list` for types, defaults and constraints.
+The [full index](#all-mcp-tools) lists the 265 tools registered by this checkout. The sections below give examples for common operations. Use the connected server's `tools/list` for types, defaults and constraints.
 
 Tracks, scenes, slots and devices use zero-based indices. A clip index identifies a Session View slot on the chosen track. Use `get_all_track_names` and `get_clip_info` to check your target before editing. A registered command may require a particular Live version, device or clip type. Create groups manually in Live with Cmd+G or Ctrl+G.
 
@@ -321,6 +321,18 @@ Duplicate a clip to the next empty slot on the track.
 |------|------|----------|-------------|
 | track_index | integer | Yes | Index of the track |
 | clip_index | integer | Yes | Index of the source clip |
+
+---
+
+### place_session_clip
+
+Read the Set target with `get_chat_context` and the MIDI clip’s `source_ref` with `get_clip_info`. Pass both with the zero-based track and Session slot indices and a nonnegative `start_beat`. Live copies the clip onto the same track and returns its Arrangement start and end beats. An occupied destination, empty slot, or changed Set or source returns a tool error.
+
+---
+
+### set_clip_slot_stop_button
+
+Choose what happens to a playing clip when you launch a scene containing an empty slot on its track. Pass zero-based `track_index` and `clip_index`. Set `has_stop_button` to `false` to keep playing or `true` to stop. The response includes both indices and the value read back from Live. An occupied slot returns a tool error.
 
 ---
 
@@ -1356,6 +1368,7 @@ move_clip_notes(track_index, clip_index, time_delta?, pitch_delta?)
 move_device(track_index, device_index, new_index)
 move_device_left(track_index, device_index)
 move_device_right(track_index, device_index)
+place_session_clip(target, track_index, clip_index, source_ref, start_beat)
 quantize_clip(track_index, clip_index, quantize_to?, amount?)
 quantize_clip_notes(track_index, clip_index, grid?)
 re_enable_automation()
@@ -1386,6 +1399,7 @@ set_clip_name(track_index, clip_index, name)
 set_clip_notes(track_index, clip_index, notes)
 set_clip_pitch(track_index, clip_index, pitch)
 set_clip_ram_mode(track_index, clip_index, enabled)
+set_clip_slot_stop_button(track_index, clip_index, has_stop_button)
 set_clip_start_marker(track_index, clip_index, position)
 set_clip_start_time(track_index, clip_index, time)
 set_clip_trigger_quantization(quantization)
