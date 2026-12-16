@@ -237,3 +237,29 @@ curl http://localhost:8000/api/health
 2. Include error messages (full stack trace if available)
 3. Describe steps to reproduce
 4. Open issue at: https://github.com/jpoindexter/ableton-mcp/issues
+
+### Repeat the installed-wheel smoke check
+
+Install the wheel in a fresh Python environment. Open a saved, disposable Set and keep it open for the duration of the check. From this checkout run the script with the environment's Python and the absolute paths to its server and the test Set.
+
+```sh
+python scripts/release_smoke.py --server /absolute/path/to/ableton-mcp --disposable-set "/absolute/path/to/Test.als"
+```
+
+The check uses MCP stdio without model inference. It discovers tools, creates a temporary MIDI track, writes 48 notes across four bars, compares every note, removes the track and checks the original tracks and tempo. If another client switches Sets, the script stops its next guarded operation. Keep the fixture disposable because the server's target checks and writes are separate calls.
+
+For the v2.1.0 release, download the wheel and matching Remote Script into an empty directory on the test machine.
+
+```sh
+gh release download v2.1.0 --repo jpoindexter/ableton-mcp --dir release-assets
+python3 -m venv smoke-env
+smoke-env/bin/python -m pip install release-assets/ableton_mcp-2.1.0-py3-none-any.whl
+```
+
+With Live closed, extract the ZIP into the disposable User Library’s `Remote Scripts` folder. Confirm the resulting path ends in `Remote Scripts/AbletonMCP/__init__.py`. Open the test Set, select **AbletonMCP** under **Settings → Tempo & MIDI → Control Surface**, and run the smoke script with `smoke-env/bin/python` and `--server "$PWD/smoke-env/bin/ableton-mcp"`.
+
+| What you observe | How to recover |
+| --- | --- |
+| Discovery succeeds while Live is closed. The first read reports “Could not connect to Ableton.” | Launch Live and open the saved disposable Set. Retry the read. |
+| Live shows the Set, but the same read fails. On macOS, `lsof -nP -iTCP:9877 -sTCP:LISTEN` shows no listener at the default port. | Check Live’s active User Library and selected control surface. Restart after extracting the ZIP and reselect **AbletonMCP** if Live reset the slot to **None**. Confirm Live is listening, then retry. |
+| Codex discovers the tool and asks to run it. Declining gives “user rejected MCP tool call.” | Retry the same request and approve that tool once. A read approval applies to the read. Use the isolated stdio smoke script for the disposable write and cleanup. |

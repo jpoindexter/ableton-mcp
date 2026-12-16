@@ -23,6 +23,15 @@ import uvicorn
 import threading
 import os
 import secrets
+import math
+from pydantic import ConfigDict, FiniteFloat, NonNegativeFloat, NonNegativeInt, TypeAdapter, ValidationError
+
+if __package__:
+    from .live_tools import SetTarget
+    from .rest_contracts import describe_arguments, live_argument_models
+else:
+    from live_tools import SetTarget
+    from rest_contracts import describe_arguments, live_argument_models
 
 # Configure logging
 logging.basicConfig(level=logging.INFO,
@@ -56,6 +65,10 @@ TRUST_PROXY_HEADERS = os.environ.get("TRUST_PROXY_HEADERS", "false").lower() == 
 
 # Command whitelist for security
 ALLOWED_COMMANDS = {
+    "get_can_capture_midi", "get_current_song_time", "get_device_view_state",
+    "get_master_output_meter", "get_record_mode", "get_song_length",
+    "get_browser_categories", "get_browser_item", "get_browser_items",
+    "move_device", "set_current_song_time", "set_device_collapsed",
     # Transport
     "health_check", "start_playback", "stop_playback", "get_playback_position",
     "get_session_info", "set_tempo", "undo", "redo",
@@ -246,11 +259,6 @@ class AbletonConnection:
             finally:
                 self.sock = None
 
-    def _reconnect(self) -> bool:
-        """Force a reconnection (must be called within lock)"""
-        self.disconnect()
-        return self.connect()
-
     def send_command(self, command_type: str, params: dict = None) -> dict:
         """Send command to Ableton (thread-safe with validation)"""
 
@@ -317,10 +325,10 @@ class AbletonConnection:
                         except socket.timeout:
                             if chunks:
                                 break  # Got partial data, try to use it
-                            raise Exception("Timeout waiting for response from Ableton")
+                            raise TimeoutError("Timeout waiting for response from Ableton")
 
                     if not chunks:
-                        raise Exception("No response from Ableton")
+                        raise ConnectionError("No response from Ableton")
 
                     response_data = b''.join(chunks)
                     response = json.loads(response_data.decode('utf-8'))
@@ -329,25 +337,27 @@ class AbletonConnection:
                         error_msg = response.get("message", "Unknown error from Ableton")
                         raise HTTPException(status_code=400, detail=error_msg)
 
-                    return response.get("result", {})
+                    result = response.get("result", {})
+                    if isinstance(result, dict) and result.get("error"):
+                        raise HTTPException(status_code=400, detail=result["error"])
+                    return result
 
                 except HTTPException:
+                    self.disconnect()
                     raise
-                except json.JSONDecodeError as e:
-                    last_error = f"Invalid JSON response from Ableton: {str(e)}"
-                    self._reconnect()
-                except socket.error as e:
-                    last_error = f"Socket error: {str(e)}"
-                    self._reconnect()
-                    if attempt < self._max_retries:
-                        logger.warning(f"Command failed, retrying ({attempt + 1}/{self._max_retries}): {last_error}")
-                except Exception as e:
+                except (ValueError, OSError, RuntimeError) as e:
                     last_error = str(e)
-                    self._reconnect()
-                    if attempt < self._max_retries:
-                        logger.warning(f"Command failed, retrying ({attempt + 1}/{self._max_retries}): {last_error}")
+                    self.disconnect()
+                    safe_read = command_type.startswith(("get_", "is_")) or command_type in {
+                        "health_check", "browse_path", "search_browser"
+                    }
+                    if not safe_read:
+                        raise HTTPException(
+                            status_code=502,
+                            detail=f"Live did not confirm {command_type}. Check the Set before retrying. {e}",
+                        ) from e
 
-        raise HTTPException(status_code=500, detail=f"Command failed after {self._max_retries} retries: {last_error}")
+        raise HTTPException(status_code=502, detail=f"No confirmed response from Live: {last_error}")
 
 
 # Global connection (thread-safe)
@@ -638,7 +648,14 @@ class Note(BaseModel):
     pitch: int = Field(..., ge=0, le=127)
     start_time: float = Field(..., ge=0, le=100000)
     duration: float = Field(..., gt=0, le=1024)
-    velocity: Optional[int] = Field(100, ge=0, le=127)
+    velocity: int = Field(100, ge=0, le=127)
+    mute: bool = False
+
+class AutomationPoint(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+    time: NonNegativeFloat
+    value: FiniteFloat
+
 
 class AddNotesRequest(BaseModel):
     track_index: int = Field(..., ge=0, le=MAX_TRACK_INDEX)
@@ -777,7 +794,7 @@ def health():
 @app.get("/tools")
 def get_tools():
     """Return OpenAI/Ollama compatible tool definitions"""
-    return {"tools": TOOL_DEFINITIONS}
+    return {"tools": TOOL_DEFINITIONS, "commands": REST_ARGUMENT_SCHEMAS, "endpoint": "/api/command"}
 
 @app.get("/api/commands")
 def list_commands():
@@ -1215,7 +1232,7 @@ def set_clip_automation(
         "track_index": track_index,
         "clip_index": clip_index,
         "parameter_name": parameter_name,
-        "points": req.points
+        "envelope_data": req.points
     })
 
 @app.delete("/api/tracks/{track_index}/clips/{clip_index}/automation/{parameter_name}")
@@ -1715,9 +1732,9 @@ def get_arrangement_length():
 def set_arrangement_loop(loop_start: float, loop_length: float, loop_on: bool = True):
     """Set arrangement loop region"""
     return ableton.send_command("set_arrangement_loop", {
-        "loop_start": loop_start,
-        "loop_length": loop_length,
-        "loop_on": loop_on
+        "start": loop_start,
+        "end": loop_start + loop_length,
+        "enabled": loop_on
     })
 
 @app.post("/api/arrangement/jump")
@@ -1738,7 +1755,7 @@ def create_locator(time: float, name: str = ""):
 @app.delete("/api/arrangement/locators/{index}")
 def delete_locator(index: int):
     """Delete a locator by index"""
-    return ableton.send_command("delete_locator", {"index": index})
+    return ableton.send_command("delete_locator", {"locator_index": index})
 
 # ============================================================================
 # I/O Routing
@@ -1834,6 +1851,9 @@ def get_playback_position():
 
 # Parameter validation schemas for generic command endpoint
 COMMAND_PARAM_SCHEMAS = {
+    "unarm_all": {},
+    "move_device_left": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "device_index": {"type": int, "min": 0, "max": MAX_DEVICE_INDEX}},
+    "move_device_right": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "device_index": {"type": int, "min": 0, "max": MAX_DEVICE_INDEX}},
     # Transport commands (no params or simple params)
     "health_check": {},
     "start_playback": {},
@@ -1842,10 +1862,11 @@ COMMAND_PARAM_SCHEMAS = {
     "get_session_info": {},
     "undo": {},
     "redo": {},
-    "set_tempo": {"tempo": {"type": float, "min": 20, "max": 300}},
+    "set_tempo": {"tempo": {"type": float, "min": 20, "max": 300},
+                  "target": {"type": dict, "model": SetTarget, "optional": True}},
     # Track commands
-    "create_midi_track": {"index": {"type": int, "min": -1, "max": MAX_TRACK_INDEX, "optional": True}, "name": {"type": str, "max_length": 256, "optional": True}},
-    "create_audio_track": {"index": {"type": int, "min": -1, "max": MAX_TRACK_INDEX, "optional": True}, "name": {"type": str, "max_length": 256, "optional": True}},
+    "create_midi_track": {"index": {"type": int, "min": -1, "max": MAX_TRACK_INDEX, "optional": True}},
+    "create_audio_track": {"index": {"type": int, "min": -1, "max": MAX_TRACK_INDEX, "optional": True}},
     "delete_track": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}},
     "duplicate_track": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}},
     "freeze_track": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}},
@@ -1861,11 +1882,11 @@ COMMAND_PARAM_SCHEMAS = {
     "set_track_color": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "color": {"type": int, "min": 0, "max": 69}},
     "select_track": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}},
     # Clip commands
-    "create_clip": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "length": {"type": float, "min": 0.01, "max": 1024, "optional": True}, "name": {"type": str, "max_length": 256, "optional": True}},
+    "create_clip": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "length": {"type": float, "min": 0.01, "max": 1024, "optional": True}},
     "delete_clip": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}},
     "fire_clip": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}},
     "stop_clip": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}},
-    "duplicate_clip": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "target_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}},
+    "duplicate_clip": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}},
     "get_clip_info": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}},
     "get_clip_notes": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}},
     "get_clip_color": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}},
@@ -1875,13 +1896,20 @@ COMMAND_PARAM_SCHEMAS = {
     "set_clip_loop": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "loop_start": {"type": float, "min": 0, "max": 100000, "optional": True}, "loop_end": {"type": float, "min": 0, "max": 100000, "optional": True}, "looping": {"type": bool, "optional": True}},
     "select_clip": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}},
     # Note commands
-    "add_notes_to_clip": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "notes": {"type": list, "max_length": 10000}},
-    "remove_notes": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "pitch": {"type": int, "min": -1, "max": 127, "optional": True}, "start_time": {"type": float, "min": 0, "max": 100000}, "end_time": {"type": float, "min": 0, "max": 100000}},
+    "add_notes_to_clip": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "notes": {"type": list, "max_length": 10000, "item": TypeAdapter(Note)}},
+    "remove_notes": {
+        "track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX},
+        "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX},
+        "from_time": {"type": float, "min": 0, "optional": True},
+        "time_span": {"type": float, "min": 0, "optional": True},
+        "from_pitch": {"type": int, "min": 0, "max": 127, "optional": True},
+        "pitch_span": {"type": int, "min": 1, "max": 128, "optional": True},
+    },
     "remove_all_notes": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}},
     "transpose_notes": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "semitones": {"type": int, "min": -127, "max": 127}},
     # Scene commands
     "get_all_scenes": {},
-    "create_scene": {"index": {"type": int, "min": -1, "max": MAX_SCENE_INDEX, "optional": True}, "name": {"type": str, "max_length": 256, "optional": True}},
+    "create_scene": {"index": {"type": int, "min": -1, "max": MAX_SCENE_INDEX, "optional": True}},
     "delete_scene": {"scene_index": {"type": int, "min": 0, "max": MAX_SCENE_INDEX}},
     "fire_scene": {"scene_index": {"type": int, "min": 0, "max": MAX_SCENE_INDEX}},
     "stop_scene": {"scene_index": {"type": int, "min": 0, "max": MAX_SCENE_INDEX}},
@@ -1893,7 +1921,7 @@ COMMAND_PARAM_SCHEMAS = {
     # Device commands
     "get_device_parameters": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "device_index": {"type": int, "min": 0, "max": MAX_DEVICE_INDEX}},
     "set_device_parameter": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "device_index": {"type": int, "min": 0, "max": MAX_DEVICE_INDEX}, "parameter_index": {"type": int, "min": 0, "max": MAX_PARAMETER_INDEX}, "value": {"type": float, "min": 0, "max": 1}},
-    "toggle_device": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "device_index": {"type": int, "min": 0, "max": MAX_DEVICE_INDEX}, "enabled": {"type": bool, "optional": True}},
+    "toggle_device": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "device_index": {"type": int, "min": 0, "max": MAX_DEVICE_INDEX}},
     "delete_device": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "device_index": {"type": int, "min": 0, "max": MAX_DEVICE_INDEX}},
     # View commands
     "get_current_view": {},
@@ -1903,9 +1931,9 @@ COMMAND_PARAM_SCHEMAS = {
     "get_track_output_routing": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}},
     "set_track_input_routing": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "routing_type": {"type": str, "max_length": 64}, "routing_channel": {"type": str, "max_length": 64, "optional": True}},
     "set_track_output_routing": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "routing_type": {"type": str, "max_length": 64}, "routing_channel": {"type": str, "max_length": 64, "optional": True}},
-    "get_available_inputs": {},
-    "get_available_outputs": {},
-    "set_track_monitoring": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "monitoring": {"type": int, "min": 0, "max": 2}},
+    "get_available_inputs": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX, "optional": True}},
+    "get_available_outputs": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX, "optional": True}},
+    "set_track_monitoring": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "monitoring": {"type": str, "allowed_values": {"in", "auto", "off"}}},
     "get_track_monitoring": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}},
     # Return tracks
     "get_return_tracks": {},
@@ -1927,11 +1955,11 @@ COMMAND_PARAM_SCHEMAS = {
     "capture_midi": {},
     # Arrangement
     "get_arrangement_length": {},
-    "set_arrangement_loop": {"loop_start": {"type": float, "min": 0, "max": 100000}, "loop_length": {"type": float, "min": 0.01, "max": 100000}, "loop_on": {"type": bool, "optional": True}},
+    "set_arrangement_loop": {"start": {"type": float, "min": 0}, "end": {"type": float, "min": 0}, "enabled": {"type": bool, "optional": True}},
     "jump_to_time": {"time": {"type": float, "min": 0, "max": 100000}},
     "get_locators": {},
     "create_locator": {"time": {"type": float, "min": 0, "max": 100000}, "name": {"type": str, "max_length": 256, "optional": True}},
-    "delete_locator": {"index": {"type": int, "min": 0, "max": 999}},
+    "delete_locator": {"locator_index": {"type": int, "min": 0, "max": 999}},
     # Session info
     "get_session_path": {},
     "is_session_modified": {},
@@ -1940,7 +1968,7 @@ COMMAND_PARAM_SCHEMAS = {
     "set_metronome": {"enabled": {"type": bool}},
     # AI helpers
     "get_scale_notes": {"root": {"type": int, "min": 0, "max": 127}, "scale_type": {"type": str, "max_length": 32}},
-    "quantize_clip_notes": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "grid": {"type": float, "min": 0.01, "max": 16, "optional": True}, "strength": {"type": float, "min": 0, "max": 1, "optional": True}},
+    "quantize_clip_notes": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "grid": {"type": float, "min": 0.01, "max": 16, "optional": True}},
     "humanize_clip_timing": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "amount": {"type": float, "min": 0, "max": 1}},
     "humanize_clip_velocity": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "amount": {"type": float, "min": 0, "max": 1}},
     "generate_drum_pattern": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "style": {"type": str, "max_length": 32, "optional": True}, "length": {"type": float, "min": 0.5, "max": 64, "optional": True}},
@@ -1950,18 +1978,18 @@ COMMAND_PARAM_SCHEMAS = {
     "get_clip_pitch": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}},
     "set_clip_gain": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "gain": {"type": float, "min": -70, "max": 24}},
     "set_clip_pitch": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "pitch": {"type": int, "min": -48, "max": 48}},
-    "set_clip_warp_mode": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "warp_mode": {"type": int, "min": 0, "max": 6}},
+    "set_clip_warp_mode": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "warp_mode": {"type": str, "allowed_values": {"beats", "tones", "texture", "repitch", "complex", "complex_pro"}}},
     "get_clip_warp_info": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}},
     # Warp markers
     "get_warp_markers": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}},
     "add_warp_marker": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "beat_time": {"type": float, "min": 0, "max": 100000}, "sample_time": {"type": float, "min": 0, "max": 1000000000, "optional": True}},
     "delete_warp_marker": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "beat_time": {"type": float, "min": 0, "max": 100000}},
     # Automation
-    "get_clip_automation": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "parameter_index": {"type": int, "min": 0, "max": MAX_PARAMETER_INDEX, "optional": True}},
-    "set_clip_automation": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "parameter_index": {"type": int, "min": 0, "max": MAX_PARAMETER_INDEX}, "points": {"type": list, "max_length": 10000}},
-    "clear_clip_automation": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "parameter_index": {"type": int, "min": 0, "max": MAX_PARAMETER_INDEX, "optional": True}},
+    "get_clip_automation": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "parameter_name": {"type": str, "max_length": 256}},
+    "set_clip_automation": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "parameter_name": {"type": str, "max_length": 256}, "envelope_data": {"type": list, "max_length": 10000, "item": TypeAdapter(AutomationPoint)}},
+    "clear_clip_automation": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "parameter_name": {"type": str, "max_length": 256}},
     # Group tracks
-    "create_group_track": {"track_indices": {"type": list, "max_length": 100}, "name": {"type": str, "max_length": 256, "optional": True}},
+    "create_group_track": {"track_indices": {"type": list, "max_length": 100, "item": TypeAdapter(NonNegativeInt)}, "name": {"type": str, "max_length": 256, "optional": True}},
     "ungroup_tracks": {"group_track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}},
     "fold_track": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}},
     "unfold_track": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}},
@@ -1970,12 +1998,12 @@ COMMAND_PARAM_SCHEMAS = {
     "apply_groove": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}, "groove_index": {"type": int, "min": 0, "max": 127}},
     "commit_groove": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "clip_index": {"type": int, "min": 0, "max": MAX_CLIP_INDEX}},
     # Browser
-    "browse_path": {"path": {"type": list, "max_length": 20}},
+    "browse_path": {"path": {"type": list, "max_length": 20, "item": TypeAdapter(str)}},
     "get_browser_children": {"uri": {"type": str, "max_length": 2048}},
     "search_browser": {"query": {"type": str, "max_length": 256}, "category": {"type": str, "max_length": 32, "optional": True}},
-    "get_browser_tree": {},
-    "get_browser_items_at_path": {"path": {"type": list, "max_length": 20}},
-    "load_browser_item": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "uri": {"type": str, "max_length": 2048}},
+    "get_browser_tree": {"category_type": {"type": str, "max_length": 64, "optional": True}},
+    "get_browser_items_at_path": {"path": {"type": str, "max_length": 1024}},
+    "load_browser_item": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "item_uri": {"type": str, "max_length": 2048}},
     "load_instrument_or_effect": {"track_index": {"type": int, "min": 0, "max": MAX_TRACK_INDEX}, "uri": {"type": str, "max_length": 2048}},
     "load_browser_item_to_return": {"return_index": {"type": int, "min": 0, "max": MAX_SEND_INDEX}, "item_uri": {"type": str, "max_length": 2048}},
     # Rack chains
@@ -1986,11 +2014,77 @@ COMMAND_PARAM_SCHEMAS = {
 }
 
 
+TYPED_ARGUMENTS = live_argument_models(ALLOWED_COMMANDS - COMMAND_PARAM_SCHEMAS.keys())
+REST_ARGUMENT_SCHEMAS = {
+    **{name: describe_arguments(rules) for name, rules in COMMAND_PARAM_SCHEMAS.items()},
+    **{name: model.model_json_schema() for name, model in TYPED_ARGUMENTS.items()},
+}
+
+
+# Lookup accepts either selector. A null selector alone cannot identify an item.
+REST_ARGUMENT_SCHEMAS["get_browser_item"]["anyOf"] = [
+    {"required": [key], "properties": {key: {"type": "string", "minLength": 1}}}
+    for key in ("uri", "path")
+]
+
+
 def validate_command_params(command: str, params: Dict[str, Any]) -> Dict[str, Any]:
     """Validate and sanitize command parameters based on schema."""
-    if command not in COMMAND_PARAM_SCHEMAS:
-        # Command exists in ALLOWED_COMMANDS but has no schema - allow with basic sanitization
-        return params
+    unsupported = {
+        "create_midi_track": "name", "create_audio_track": "name", "create_scene": "name",
+        "create_clip": "name", "duplicate_clip": "target_index", "toggle_device": "enabled",
+        "quantize_clip_notes": "strength", "move_clip_notes": "pitch_start",
+    }
+    field = unsupported.get(command)
+    if field and params.get(field) is not None:
+        raise HTTPException(status_code=422, detail=f"{command} does not accept {field} in the Live handler")
+    if command == "move_clip_notes" and {"pitch_end", "start_time", "end_time"} & params.keys():
+        raise HTTPException(status_code=422, detail="move_clip_notes shifts the entire clip")
+    if command == "remove_notes" and {"pitch", "start_time", "end_time"} & params.keys():
+        if {"from_time", "time_span", "from_pitch", "pitch_span"} & params.keys():
+            raise HTTPException(status_code=422, detail="Choose one note range format")
+        params = dict(params)
+        start = params.pop("start_time", 0)
+        end = params.pop("end_time", None)
+        pitch = params.pop("pitch", -1)
+        if type(start) not in (int, float) or type(end) not in (int, float) or end <= start:
+            raise HTTPException(status_code=422, detail="Provide an increasing note time range")
+        if type(pitch) is not int or not -1 <= pitch <= 127:
+            raise HTTPException(status_code=422, detail="Invalid note pitch")
+        params.update(from_time=start, time_span=end-start, from_pitch=max(pitch, 0),
+                      pitch_span=128 if pitch == -1 else 1)
+    if command == "set_arrangement_loop" and "loop_length" in params:
+        try:
+            start = params["loop_start"]
+            if type(start) not in (int, float) or type(params["loop_length"]) not in (int, float):
+                raise TypeError("Invalid loop range")
+            if {"start", "end", "enabled"} & params.keys():
+                raise HTTPException(status_code=422, detail="Choose one loop range format")
+            params = {"start": start, "end": start + params["loop_length"], "enabled": params.get("loop_on", True)}
+        except (KeyError, TypeError) as error:
+            raise HTTPException(status_code=422, detail="Provide numeric loop_start and loop_length") from error
+    if command == "delete_locator" and "index" in params:
+        params = dict(params)
+        old_index = params.pop("index")
+        if params.setdefault("locator_index", old_index) != old_index:
+            raise HTTPException(status_code=422, detail="Conflicting locator indices")
+    if command == "load_browser_item" and "uri" in params:
+        params = dict(params)
+        uri = params.pop("uri")
+        if params.setdefault("item_uri", uri) != uri:
+            raise HTTPException(status_code=422, detail="Conflicting item URIs")
+    if command == "get_browser_items_at_path" and isinstance(params.get("path"), list):
+        parts = params["path"]
+        if not all(isinstance(part, str) for part in parts):
+            raise HTTPException(status_code=422, detail="Expected string path components")
+        params = dict(params, path="/".join(parts))
+    if command == "get_browser_item" and not (params.get("path") or params.get("uri")):
+        raise HTTPException(status_code=422, detail="Provide a URI or path")
+    if command in TYPED_ARGUMENTS:
+        try:
+            return TYPED_ARGUMENTS[command].model_validate(params).model_dump(exclude_unset=True)
+        except ValidationError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
 
     schema = COMMAND_PARAM_SCHEMAS[command]
     validated = {}
@@ -2021,6 +2115,8 @@ def validate_command_params(command: str, params: Dict[str, Any]) -> Dict[str, A
             if not isinstance(value, (int, float)) or isinstance(value, bool):
                 raise HTTPException(status_code=422, detail=f"Parameter {param_name} must be a number")
             value = float(value)
+            if not math.isfinite(value):
+                raise HTTPException(status_code=422, detail=f"Parameter {param_name} must be finite")
             if "min" in rules and value < rules["min"]:
                 raise HTTPException(status_code=422, detail=f"Parameter {param_name} must be >= {rules['min']}")
             if "max" in rules and value > rules["max"]:
@@ -2035,11 +2131,23 @@ def validate_command_params(command: str, params: Dict[str, Any]) -> Dict[str, A
                 raise HTTPException(status_code=422, detail=f"Parameter {param_name} exceeds max length of {rules['max_length']}")
             if "allowed_values" in rules and value not in rules["allowed_values"]:
                 raise HTTPException(status_code=422, detail=f"Parameter {param_name} must be one of: {sorted(rules['allowed_values'])}")
+        elif expected_type == dict:
+            try:
+                value = rules["model"].model_validate(value, strict=True).model_dump()
+            except ValidationError as error:
+                raise HTTPException(status_code=422, detail=str(error)) from error
         elif expected_type == list:
             if not isinstance(value, list):
                 raise HTTPException(status_code=422, detail=f"Parameter {param_name} must be a list")
             if "max_length" in rules and len(value) > rules["max_length"]:
                 raise HTTPException(status_code=422, detail=f"Parameter {param_name} exceeds max length of {rules['max_length']}")
+
+            adapter = rules.get("item")
+            if adapter:
+                try:
+                    value = [adapter.dump_python(adapter.validate_python(item, strict=True), exclude_unset=True) for item in value]
+                except ValidationError as error:
+                    raise HTTPException(status_code=422, detail=f"Invalid item in {param_name}: {error}") from error
 
         validated[param_name] = value
 
@@ -2048,6 +2156,8 @@ def validate_command_params(command: str, params: Dict[str, Any]) -> Dict[str, A
         if key not in validated:
             validated[key] = value
 
+    if command == "set_arrangement_loop" and validated["end"] <= validated["start"]:
+        raise HTTPException(status_code=422, detail="Loop end must be after start")
     return validated
 
 
@@ -2082,13 +2192,14 @@ TOOL_DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "ableton_command",
-            "description": "Execute a command in Ableton Live. Available commands: get_session_info, set_tempo, start_playback, stop_playback, undo, redo, create_midi_track, create_audio_track, delete_track, duplicate_track, set_track_name, set_track_mute, set_track_solo, set_track_arm, create_clip, delete_clip, fire_clip, stop_clip, add_notes_to_clip, remove_all_notes, transpose_notes, get_all_scenes, create_scene, delete_scene, fire_scene, duplicate_scene, get_device_parameters, set_device_parameter, toggle_device, delete_device, get_return_tracks, set_send_level, start_recording, stop_recording, capture_midi, get_scale_notes, quantize_clip_notes, humanize_clip_timing, humanize_clip_velocity, generate_drum_pattern, generate_bassline",
+            "description": "Execute a Live command with its arguments. GET /tools lists each command's parameter schema.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "command": {
                         "type": "string",
-                        "description": "The command to execute"
+                        "description": "The command to execute",
+                        "enum": sorted(ALLOWED_COMMANDS)
                     },
                     "params": {
                         "type": "object",

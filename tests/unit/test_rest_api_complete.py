@@ -1808,3 +1808,91 @@ class TestAdditionalEndpointCoverage:
             "density": 0.5
         })
         assert response.status_code == 200
+
+
+def test_full_catalog_drives_generic_call():
+    import rest_api_server as rest
+    client, live = create_test_client()
+    discovery = client.get("/tools").json()
+    assert set(discovery["commands"]) == set(client.get("/api/commands").json()["commands"])
+    assert "create_audio_clip" not in discovery["commands"]
+    schema = discovery["commands"]["get_device_view_state"]
+    assert set(schema["required"]) == {"track_index", "device_index"}
+    params = {name: 0 for name in schema["required"]}
+    assert client.post(discovery["endpoint"], json={"command": "get_device_view_state", "params": params}).is_success
+    live.send_command.assert_called_with("get_device_view_state", params)
+    live.send_command.reset_mock()
+    assert client.post(discovery["endpoint"], json={"command": "get_device_view_state", "params": {}}).status_code == 422
+    live.send_command.assert_not_called()
+
+
+def test_timeout_never_resends_edit():
+    import socket
+    import rest_api_server as rest
+    from fastapi import HTTPException
+    conn = rest.AbletonConnection()
+    sock = MagicMock()
+    conn.sock = sock
+    sock.recv.side_effect = socket.timeout()
+    with pytest.raises(HTTPException, match="Check the Set before retrying"):
+        conn.send_command("create_midi_track", {"index": -1})
+    sock.sendall.assert_called_once()
+    assert conn.sock is None
+
+
+def test_legacy_note_range_targets_only_requested_pitch_and_time():
+    client, live = create_test_client()
+    params = {"track_index": 1, "clip_index": 2, "pitch": 65, "start_time": 3, "end_time": 5}
+    response = client.post("/api/command", json={"command": "remove_notes", "params": params})
+    assert response.is_success
+    live.send_command.assert_called_once_with("remove_notes", {
+        "track_index": 1, "clip_index": 2, "from_pitch": 65, "pitch_span": 1,
+        "from_time": 3, "time_span": 2,
+    })
+    live.reset_mock()
+    response = client.post("/api/command", json={"command": "remove_notes", "params": dict(params, from_pitch=1)})
+    assert response.status_code == 422
+    live.send_command.assert_not_called()
+
+
+@pytest.mark.parametrize(("cmd", "extra"), [
+    ("duplicate_clip", {"track_index": 0, "clip_index": 0, "target_index": 6}),
+    ("move_clip_notes", {"track_index": 0, "clip_index": 0, "pitch_start": 62}),
+    ("toggle_device", {"track_index": 0, "device_index": 0, "enabled": False}),
+])
+def test_generic_rejects_targets_the_live_handler_cannot_honor(cmd, extra):
+    client, live = create_test_client()
+    assert client.post("/api/command", json={"command": cmd, "params": extra}).status_code == 422
+    live.send_command.assert_not_called()
+
+
+@pytest.mark.parametrize(("cmd","params"), [
+    ("add_notes_to_clip", {"track_index": 0, "clip_index": 0, "notes": [{"pitch": 400}]}),
+    ("browse_path", {"path": ["audio_effects", 7]}),
+    ("set_clip_automation", {"track_index": 0, "clip_index": 0, "parameter_name": "pan",
+                             "envelope_data": [{"time": -1, "value": 0.2}]}),
+])
+def test_generic_validates_nested_arguments_before_dispatch(cmd, params):
+    client, live = create_test_client()
+    assert client.post("/api/command", json={"command": cmd, "params": params}).status_code == 422
+    live.send_command.assert_not_called()
+
+
+@pytest.mark.parametrize(("command", "args", "field", "bad"), [
+    ("set_track_monitoring", {"track_index": 0, "monitoring": "off"}, "monitoring", 2),
+    ("set_clip_warp_mode", {"track_index": 1, "clip_index": 0, "warp_mode": "tones"}, "warp_mode", 1),
+    ("set_tempo", {"tempo": 121, "target": {"instance": "fixture", "path": ""}}, "target", {"path": ""}),
+])
+def test_generic_live_parameter_shapes(command, args, field, bad):
+    client, live = create_test_client()
+    schema = client.get("/tools").json()["commands"][command]["properties"][field]
+    if field == "target":
+        assert set(schema["required"]) == {"instance", "path"}
+    else:
+        assert args[field] in schema["enum"]
+    assert client.post("/api/command", json={"command": command, "params": args}).status_code == 200
+    live.send_command.assert_called_once_with(command, args)
+    live.reset_mock()
+    rejected = dict(args, **{field: bad})
+    assert client.post("/api/command", json={"command": command, "params": rejected}).status_code == 422
+    live.send_command.assert_not_called()

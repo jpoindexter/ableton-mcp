@@ -10,6 +10,7 @@ from pydantic import (
     NonNegativeFloat,
     NonNegativeInt,
     PositiveFloat,
+    StrictBool,
     model_validator,
 )
 
@@ -107,7 +108,7 @@ def register_live_tools(mcp, send):
         "get_track_crossfade_assign",
         "Get the crossfade assignment of a track (A, B, or None).",
     )
-    track_tool("get_track_delay", "Get track delay in ms.")
+    track_tool("get_track_delay", "Get track delay in ms when exposed by Live. Unavailable on 12.4.25b3.")
     track_tool(
         "get_track_fired_slot_index",
         "Get the index of the most recently fired clip slot on a track.",
@@ -169,7 +170,7 @@ def register_live_tools(mcp, send):
     song_tool("get_song_root_note", "Get the song's root note (key signature).")
     song_tool("get_song_scale", "Get the song's scale mode.")
     song_tool("get_swing_amount", "Get the global swing amount.")
-    song_tool("get_view_zoom", "Get the current zoom level.")
+    song_tool("get_view_zoom", "Get the current view zoom when exposed by Live. Unavailable on 12.4.25b3.")
     song_tool("jump_to_next_cue", "Jump to next cue point.")
     song_tool("jump_to_prev_cue", "Jump to previous cue point.")
     song_tool("re_enable_automation", "Re-enable automation (un-override all).")
@@ -251,7 +252,7 @@ def register_live_tools(mcp, send):
 
     @mcp.tool()
     def ungroup_tracks(group_track_index: Index) -> str:
-        """Ungroup a track if supported by this Live version."""
+        """Ungroup if Live exposes the operation. On the tested Mac (Live 12.4.25b3), select the group in Live and press Cmd+Shift+G."""
         return send("ungroup_tracks", group_track_index=group_track_index)
 
     @mcp.tool()
@@ -342,6 +343,27 @@ def register_live_tools(mcp, send):
         return send("set_song_root_note", root_note=root_note)
 
     @mcp.tool()
+    def place_session_clip(
+        target: SetTarget, track_index: Index, clip_index: Index, source_ref: Text,
+        start_beat: Annotated[FiniteFloat, Field(ge=0, strict=True)],
+    ) -> str:
+        """Copy a Session MIDI clip onto its track. Use get_chat_context and get_clip_info first."""
+        return send("place_session_clip", target=target.model_dump(), track_index=track_index,
+                    clip_index=clip_index, source_ref=source_ref, start_beat=start_beat)
+
+    @mcp.tool()
+    def set_clip_slot_stop_button(
+        track_index: Index, clip_index: Index, has_stop_button: StrictBool
+    ) -> str:
+        """Remove or restore the stop button on an empty Session slot (zero-based indices)."""
+        return send(
+            "set_clip_slot_stop_button",
+            track_index=track_index,
+            clip_index=clip_index,
+            has_stop_button=has_stop_button,
+        )
+
+    @mcp.tool()
     def set_clip_ram_mode(track_index: Index, clip_index: Index, enabled: bool) -> str:
         """Set whether an audio clip is loaded into RAM."""
         return send(
@@ -399,7 +421,7 @@ def register_live_tools(mcp, send):
 
     @mcp.tool()
     def set_track_delay(track_index: Index, delay_ms: FiniteFloat) -> str:
-        """Set track delay in ms."""
+        """Set track delay in ms when exposed by Live. Unavailable on 12.4.25b3."""
         return send("set_track_delay", track_index=track_index, delay_ms=delay_ms)
 
     @mcp.tool()
