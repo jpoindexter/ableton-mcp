@@ -4,99 +4,70 @@ A Max for Live device that connects Ableton Live directly to AI language models 
 
 ## Features
 
-- **Multi-provider support**: Works with Ollama (local, free), OpenAI, Claude API, and Groq
-- **Direct integration**: No separate MCP server needed
+- **Multi-provider support**: Choose downloaded Ollama or LM Studio models, a ChatGPT subscription, or an API provider
+- **Live tempo control**: Reads and sets tempo through the AbletonMCP Remote Script
+- **Live track queries**: Lists track names and reports a named Session track’s type, mute, solo, and arm state
 - **Visual UI**: Text input and response display inside Ableton
-- **All 80+ tools**: Full access to track, clip, scene, device, and AI music tools
 
 ## Requirements
 
 - Ableton Live Suite (includes Max for Live) or Max for Live add-on
 - Max 8.5 or newer
 - Node for Max (included with Max 8)
-- For local AI: [Ollama](https://ollama.ai) installed
+- [AbletonMCP Remote Script](../README.md#copy-the-remote-script-from-the-checkout) enabled as a control surface for Live commands
+- For local inference, a running local model server with downloaded weights
 
 ## Installation
 
-1. Copy the `AbletonMCP_M4L` folder to your Max for Live devices folder:
-   - macOS: `~/Music/Ableton/User Library/Presets/Audio Effects/Max Audio Effect/`
-   - Windows: `\Users\[Username]\Documents\Ableton\User Library\Presets\Audio Effects\Max Audio Effect\`
+The steps below use the local candidate. The [v2.1.0 release](https://github.com/jpoindexter/ableton-mcp/releases/tag/v2.1.0) provides the Python wheel and Remote Script ZIP. Its source archive contains the earlier Max patch.
 
-2. Rename `AbletonMCP.amxd.maxpat` to `AbletonMCP.amxd`
+1. From the repository root, run `python3 scripts/build_amxd.py` (on Windows, `py scripts/build_amxd.py`). This creates `dist/AbletonMCP-Max-for-Live.zip`.
+2. Extract the ZIP into your Live User Library under `Presets/Audio Effects/Max Audio Effect/`. Keep the extracted `AbletonMCP` folder together. It contains `AbletonMCP.amxd` with both JavaScript files, `abletonmcp-node.js` and `local-models.js`.
+3. In Live’s browser, find `AbletonMCP.amxd` in the User Library and drag it onto an audio track’s title bar. You can also select an audio track and double-click the device. It opens in Device View.
 
-3. In Ableton Live, drag the device onto any track
+Both installation methods were verified on macOS with Live 12.4.25b3 and Max 9.1.5.
 
 ## Usage
 
-### With Ollama (Free, Local)
+### With a local model
 
-1. Install Ollama: https://ollama.ai
+1. Start Ollama with a downloaded tool-capable model, or start LM Studio’s local server with a downloaded model. The two verified model IDs are `qwen2.5:3b` in Ollama and `qwen2.5-3b-instruct` in LM Studio.
+2. On the device, choose **ollama** or **LM Studio**. Click **Refresh**, then choose the model ID shown by your server. To filter the list or change the address, open **Connection…**.
+3. Enter a request such as “Set the tempo to 124 BPM” and press **Send**. The device displays Live’s returned tempo. For Set-safe tempo edits, install the matching Remote Script and restart Live.
+4. For **Bionic**, explicitly enable its local server first. For Bionic or **Local API**, enter the loopback HTTP address in **Connection…** and click **Apply**. The catalog must identify locally installed weights. A generic model ID alone is insufficient. Bionic still needs live verification.
 
-2. Pull a model with tool support:
-   ```bash
-   ollama pull llama3.2
-   ```
+![The Max device shows Ollama, qwen2.5:3b, the request to set 127 BPM, and Live’s confirmed result](images/ollama-tempo-in-live.png)
 
-3. Make sure Ollama is running:
-   ```bash
-   ollama serve
-   ```
+This screenshot is from the local candidate in Live 12.4.25b3. Live’s transport independently showed 127 BPM after **Send**. If the device displays **No Live action confirmed**, check the transport before treating the model’s reply as an edit.
 
-4. In the M4L device:
-   - Provider: `ollama`
-   - Model: `llama3.2`
-   - API Key: (leave blank)
+Ollama defaults to port 11434 and LM Studio to 1234. These connections use local inference and take no API key. A reasoning selector appears for servers that advertise selectable reasoning levels.
 
-5. Type your prompt and click Send!
+### With a ChatGPT subscription on Mac
 
-### With OpenAI
+Install the local Apple Silicon build of **AbletonMCP Setup.app** in your Applications folder or the system Applications folder. Use the matching device ZIP.
 
-1. Get an API key from https://platform.openai.com
+1. Click **ChatGPT plan…** on the device. In the companion, click **Continue with ChatGPT** and authorize AbletonMCP in your browser.
+2. Select your account’s model. The email and registration suffix distinguish workspaces with the same email. **Refresh models** checks current availability. OpenAI may omit the workspace name or subscription tier.
+3. Return to the device. **Plan tempo** asks the selected model to read Live. For another question, enter it and press **Send** with **chatgpt** selected. If the account or model changed, review the new selection on the device and press again.
+4. Use **Add account**, the account menu, or **Disconnect** in the companion to manage access. **Manage usage** opens ChatGPT’s usage settings.
 
-2. In the M4L device:
-   - Provider: `openai`
-   - Model: `gpt-4` or `gpt-4o`
-   - API Key: `sk-...`
+The direct ChatGPT route has one read-only Live tool, tempo. The companion keeps its own sign-in outside Live Sets and presets. Codex agent sign-in lives in **Setup**. API-key billing requires a separately selected API provider.
 
-### With Claude API
+### With an API key on Apple Silicon Macs
 
-1. Get an API key from https://console.anthropic.com
+Install the matching **AbletonMCP Setup.app**. Choose **OpenAI API**, **Anthropic API**, **Groq API** or **Compatible API** on the device. The device displays **API billing** and the destination before Send.
 
-2. In the M4L device:
-   - Provider: `claude`
-   - Model: `claude-sonnet-4-20250514`
-   - API Key: `sk-ant-...`
-
-### With Groq (Fast, Free Tier)
-
-1. Get an API key from https://console.groq.com
-
-2. In the M4L device:
-   - Provider: `groq`
-   - Model: `llama-3.3-70b-versatile`
-   - API Key: `gsk_...`
+1. Open **Connection…** and review the base URL. For a gateway, enter its complete API base (for example `https://openrouter.ai/api/v1`) and click **Apply**.
+2. Click **Manage key…**. Check the provider and URL in the native dialog, enter the key and click **Save key**. Use the same dialog to replace or remove it. Each provider and full base URL has its own macOS Keychain entry.
+3. Click **Refresh** to test access and list models. Pick a model on the device. If the server has no model-list endpoint, enter its exact **Manual ID** in Connection and click **Use ID**.
+4. Type a request and click **Send**. Changing connections clears the model selection. The helper keeps credentials in Keychain. Custom base URLs are saved in your Mac’s Application Support folder. After reopening a device, review the destination, refresh and select a model.
 
 ## Example Prompts
 
-- "Create a house beat at 124 BPM"
-- "Add a funky bassline in E minor"
-- "Create 4 scenes: intro, verse, chorus, outro"
-- "Add reverb to track 1"
-- "Humanize the drum clip on track 2"
-- "Generate a trap drum pattern"
-- "Quantize the notes in clip 1 to 16th notes"
-
-## Available Tools
-
-The device has access to all 80+ AbletonMCP tools including:
-
-- **Transport**: play, stop, tempo, undo/redo
-- **Tracks**: create, delete, duplicate, mute, solo, arm
-- **Clips**: create, fire, stop, duplicate, loop settings
-- **Notes**: add, remove, transpose
-- **Scenes**: create, fire, duplicate
-- **Devices**: load, toggle, delete, parameters
-- **AI Music**: drum patterns, basslines, scales, quantize, humanize
+- "What's the current tempo?"
+- "Set the tempo to 124 BPM."
+- "What tracks are in this Set?"
+- "Is Glass Drums muted?"
 
 ## Troubleshooting
 
@@ -115,10 +86,16 @@ The device has access to all 80+ AbletonMCP tools including:
 - Check Max Console for errors (Window > Max Console)
 - Try reloading the device
 
+### "AbletonMCP Remote Script disconnected"
+- In Live’s Link, Tempo & MIDI settings, make sure AbletonMCP is selected as a control surface.
+
 ## Development
 
 The device consists of:
 - `AbletonMCP.amxd.maxpat` - Max patch with UI
-- `code/main.js` - Node for Max script with all logic
+- `abletonmcp-node.js` - Node for Max chat and Live tool handling
+- `local-models.js` - local discovery and inference transport
 
 To modify, open the .maxpat file in Max and edit the patch or JavaScript.
+
+Run `node --test tests/unit/m4l-tempo.test.cjs` from the repository root to exercise the device’s chat handler with local model and Remote Script fixtures.

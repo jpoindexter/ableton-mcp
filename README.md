@@ -2,7 +2,7 @@
 
 AbletonMCP connects Codex, Claude Desktop and other MCP clients to Ableton Live.
 
-**261 registered MCP tools** cover 258 Remote Script commands plus three shortcuts for loading items and drum kits. See the [tool index](docs/TOOLS.md#all-mcp-tools) for exact arguments.
+**263 registered MCP tools** cover 260 Remote Script commands plus three shortcuts for loading items and drum kits. See the [tool index](docs/TOOLS.md#all-mcp-tools) for exact arguments.
 
 Version 2.1.0 adds local audio import, plug-in browsing, and 133 MCP tools for working with clips, tracks, automation, routing, and more. See the [changelog](CHANGELOG.md#210---2026-12-15) for upgrade notes.
 
@@ -96,6 +96,22 @@ Availability depends on Live, the selected object and installed content. For exa
 
 ## Installation
 
+### Mac setup for Codex (local preview)
+
+Open **AbletonMCP Setup** from the extracted `AbletonMCP-Setup-macOS-arm64.zip`. The app includes the tempo bridge and Remote Script. It targets M1 and later on macOS 13 or later. Install Live and a current Codex client that supports ChatGPT sign-in and local MCP servers.
+
+1. Choose your Live User Library if you moved it, then click **Install connection**. Setup keeps an identical Remote Script and registers a separate tempo-only Codex tool.
+2. On first installation, restart Live, open a Set, and select **AbletonMCP** under Settings → Link, Tempo & MIDI → Control Surface. Set Input and Output to **None**, then click **Refresh** in setup.
+3. Choose **Sign in with ChatGPT** if prompted. Once Live is connected and the tool is registered, click **What’s my tempo?**. Each click uses your Codex subscription and requires a fresh tempo tool result. **Refresh** checks locally without a model call.
+
+In the companion’s **Chat** tab, **Set chat** follows the open Set and **Global chat** spans Sets. Messages are stored locally. Try `tracks`, `tempo`, or `mute 3-Audio`. Other text is saved as a note. Review the track and Set shown, then click **Apply edit**. Changing Sets or losing the connection cancels a preview. The **Setup** tab retains the separate read-only Codex connection.
+
+For direct subscription chat in Max, move **AbletonMCP Setup.app** to Applications, load the matching device, and click **ChatGPT plan…**. Select an eligible model and return to Live to send. The account connection and model catalog belong to the companion. [Max device instructions](AbletonMCP_M4L/README.md#with-a-chatgpt-subscription-on-mac)
+
+The first save carries an untitled conversation to its saved path. **Save As** opens a separate conversation for the new path. Reopening the original restores its own history. After upgrading the Remote Script with **Install connection**, reload Live to activate the new commands.
+
+Developers can build the local ZIP with `setup/macos/build.sh` on an Apple silicon Mac with Xcode command line tools and uv. The SwiftUI window uses macOS 13 APIs. The bundled bridge includes Python and native dependencies. The preview is ad-hoc signed. The full server and released packages have their own installation path below.
+
 Use a Python 3 version of Live (tested with Live 12 Beta), Python 3.10+ for the server and [uv](https://docs.astral.sh/uv/getting-started/installation/). Keep the server and Remote Script on the same revision.
 
 ### Install the v2.1.0 wheel and Remote Script
@@ -148,6 +164,8 @@ codex mcp get ableton-mcp
 ```
 
 On Windows use `.venv\Scripts\ableton-mcp.exe`. To update the same checkout, repeat `uv sync --locked`, refresh the Remote Script and restart Live and the MCP client.
+
+For subscription sign-in and local MCP setup across Codex, Claude Code, Google Antigravity, and other clients, see [Connect an AI subscription to Ableton](docs/AGENT_CLIENTS.md).
 
 ### Configure Claude Desktop or Cursor
 
@@ -247,28 +265,17 @@ AbletonMCP includes a REST API for use with any LLM provider.
 For a fully integrated experience inside Ableton, use the **Max for Live device**.
 
 ### Features
-- Multi-provider support (Ollama, OpenAI, Claude API, Groq)
+- Choose and refresh local Ollama and LM Studio models inside the device. On Apple Silicon Macs, choose a ChatGPT plan or a separately billed OpenAI, Anthropic, Groq or compatible API connection. The matching Setup app stores API keys in macOS Keychain.
 - Visual chat UI inside Ableton's device view
-- 200+ tool definitions for complete LOM control
-- No external server needed
+- Track names, named track details, and tempo control through the AbletonMCP Remote Script
 
 ### Installation
 
-1. Copy `AbletonMCP_M4L` folder to:
-   - macOS: `~/Music/Ableton/User Library/Presets/Audio Effects/Max Audio Effect/`
-   - Windows: `Documents\Ableton\User Library\Presets\Audio Effects\Max Audio Effect\`
+1. From the repository root, run `python3 scripts/build_amxd.py` (on Windows, `py scripts/build_amxd.py`). This creates `dist/AbletonMCP-Max-for-Live.zip`.
+2. Extract the ZIP into your Live User Library under `Presets/Audio Effects/Max Audio Effect/`. Keep the extracted `AbletonMCP` folder together. It contains `AbletonMCP.amxd` with both JavaScript files, `abletonmcp-node.js` and `local-models.js`.
+3. In Live’s browser, find `AbletonMCP.amxd` in the User Library and drag it onto an audio track’s title bar. You can also select an audio track and double-click the device. It opens in Device View.
 
-2. Build the `.amxd` binary (the repo includes a `.maxpat` source file):
-   ```bash
-   python3 scripts/build_amxd.py
-   ```
-   Or rename `AbletonMCP.amxd.maxpat` to `AbletonMCP.amxd`
-
-3. Drag onto any track in Ableton Live
-
-4. Select your AI provider and start chatting!
-
-See [AbletonMCP_M4L/README.md](AbletonMCP_M4L/README.md) for detailed setup.
+Both installation methods were verified on macOS with Live 12.4.25b3 and Max 9.1.5. To use track or tempo commands, install and enable the [AbletonMCP Remote Script](#copy-the-remote-script-from-the-checkout) as a control surface in Live.
 
 ## Documentation
 

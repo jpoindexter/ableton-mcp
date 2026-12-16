@@ -3,7 +3,7 @@
 **Control Ableton Live with AI assistants like Claude, GPT, or any LLM.**
 
 AbletonMCP offers two interfaces with different command sets.
-- **MCP Server** - [261 registered tools](TOOLS.md#all-mcp-tools) for Codex, Claude Desktop and other clients
+- **MCP Server** - [263 registered tools](TOOLS.md#all-mcp-tools) for Codex, Claude Desktop and other clients
 - **REST API** - For any LLM with function calling (Ollama, GPT, etc.)
 
 ---

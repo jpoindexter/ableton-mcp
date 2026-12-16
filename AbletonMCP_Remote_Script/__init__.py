@@ -37,6 +37,7 @@ class AbletonMCP(ControlSurface):
 
         # Cache the song reference for easier access
         self._song = self.song()
+        self._chat_instance = os.urandom(16).hex()
 
         # Start the socket server
         self.start_server()
@@ -564,7 +565,7 @@ class AbletonMCP(ControlSurface):
                 scale_type = params.get("scale_type", "major")
                 response["result"] = self._get_scale_notes(root, scale_type)
             # Commands that modify Live's state should be scheduled on the main thread
-            elif command_type in ["create_midi_track", "create_audio_track", "set_track_name",
+            elif command_type in ["get_chat_context", "apply_chat_mute", "create_midi_track", "create_audio_track", "set_track_name",
                                  "set_track_mute", "set_track_solo", "set_track_arm",
                                  "set_track_volume", "set_track_pan",
                                  "delete_track", "duplicate_track", "set_track_color",
@@ -667,7 +668,11 @@ class AbletonMCP(ControlSurface):
                 def main_thread_task():
                     try:
                         result = None
-                        if command_type == "create_midi_track":
+                        if command_type == "get_chat_context":
+                            result = self._get_chat_context()
+                        elif command_type == "apply_chat_mute":
+                            result = self._apply_chat_mute(params.get("target"), params.get("track"), params.get("mute"))
+                        elif command_type == "create_midi_track":
                             index = params.get("index", -1)
                             result = self._create_midi_track(index)
                         elif command_type == "create_audio_track":
@@ -719,6 +724,8 @@ class AbletonMCP(ControlSurface):
                             name = params.get("name", "")
                             result = self._set_clip_name(track_index, clip_index, name)
                         elif command_type == "set_tempo":
+                            if "target" in params and params["target"] != self._get_chat_context()["target"]:
+                                raise ValueError("Set changed. The tempo edit was stopped.")
                             tempo = params.get("tempo", 120.0)
                             result = self._set_tempo(tempo)
                         elif command_type == "fire_clip":
@@ -3518,6 +3525,24 @@ class AbletonMCP(ControlSurface):
         except Exception as e:
             self.log_message("Error getting CPU load: " + str(e))
             raise
+
+    def _get_chat_context(self):
+        # Both the comparison and the mutation run in one Live main-thread callback.
+        doc = self.application().get_document()
+        if not self.running or doc != self._song or self.song() != doc:
+            raise ValueError("Live is switching Sets. Try again after the Set opens.")
+        path = doc.file_path
+        return {"guarded_tempo": True, "target": {"instance": self._chat_instance, "path": path},
+                "name": os.path.splitext(os.path.basename(path))[0] if path else "Untitled",
+                "tempo": doc.tempo, "tracks": [track.name for track in doc.tracks]}
+
+    def _apply_chat_mute(self, target, track, mute):
+        if target != self._get_chat_context()["target"]:
+            raise ValueError("Set changed. The pending edit was stopped.")
+        matches = [i for i, t in enumerate(self._song.tracks) if t.name == track]
+        if len(matches) != 1 or type(mute) is not bool:
+            raise ValueError("The track is missing or ambiguous. Request the edit again.")
+        return self._set_track_mute(matches[0], mute)
 
     def _get_session_path(self):
         """Get the path of the current session"""

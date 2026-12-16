@@ -17,13 +17,13 @@
 ## Medium Priority
 
 ### Testing
-- [ ] Test M4L device with Ollama end-to-end
+- [x] Test the local M4L candidate with Ollama end-to-end. Recheck the published device on the [qualification card](https://trello.com/c/NnJPemIx)
 - [ ] Test M4L device with OpenAI/Claude/Groq
 - [x] Test MCP registration and dispatch for the new commands
 
 ### Documentation
 - [x] Update README with latest feature count
-- [ ] Add screenshots of M4L device
+- [x] Add a verified M4L device screenshot to the [setup guide](AbletonMCP_M4L/README.md#with-a-local-model)
 
 ## Low Priority
 

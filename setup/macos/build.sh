@@ -1,0 +1,19 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/../.."
+work="$PWD/build/mac-setup"
+app="$PWD/dist/AbletonMCP Setup.app"
+resources="$app/Contents/Resources"
+mkdir -p "$work" "$resources" "$app/Contents/MacOS"
+uv venv --allow-existing --python 3.13 "$work/env"
+uv export --frozen --no-dev --no-emit-project --format requirements-txt --output-file "$work/runtime.txt" >/dev/null
+uv pip install --python "$work/env/bin/python" -r "$work/runtime.txt" 'pyinstaller==6.19.0'
+"$work/env/bin/python" -m PyInstaller --noconfirm --onefile --codesign-identity "$SIGN_ID" --target-arch arm64 --paths "$PWD" --copy-metadata mcp --name ableton-tempo --specpath "$work" --workpath "$work/freeze" --distpath "$resources" setup/macos/bridge.py
+cp AbletonMCP_Remote_Script/__init__.py "$resources/RemoteScript.py"
+xcrun swiftc -parse-as-library -target arm64-apple-macos13.0 -O setup/macos/Setup.swift setup/macos/ChatView.swift setup/macos/SubscriptionView.swift -o "$app/Contents/MacOS/Setup"
+mkdir -p "$app/Contents/Helpers"
+xcrun swiftc -target arm64-apple-macos13.0 -O setup/macos/APIConnection.swift -o "$app/Contents/Helpers/api-connection"
+codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$app/Contents/Helpers/api-connection"
+cp setup/macos/Info.plist "$app/Contents/Info.plist"
+codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$app"
+ditto -c -k --keepParent "$app" "$PWD/dist/AbletonMCP-Setup-macOS-arm64.zip"

@@ -1,6 +1,6 @@
 # AbletonMCP Tool Reference
 
-The [full index](#all-mcp-tools) lists the 261 tools registered by this checkout. The sections below give examples for common operations. Use the connected server's `tools/list` for types, defaults and constraints.
+The [full index](#all-mcp-tools) lists the 263 tools registered by this checkout. The sections below give examples for common operations. Use the connected server's `tools/list` for types, defaults and constraints.
 
 Tracks, scenes, slots and devices use zero-based indices. A clip index identifies a Session View slot on the chosen track. Use `get_all_track_names` and `get_clip_info` to check your target before editing. A registered command may require a particular Live version, device or clip type. Create groups manually in Live with Cmd+G or Ctrl+G.
 
@@ -1197,6 +1197,7 @@ Arguments marked `?` are optional in the published schema. Some calls need a com
 ```text
 add_notes_to_clip(track_index, clip_index, notes)
 add_warp_marker(track_index, clip_index, beat_time, sample_time?)
+apply_chat_mute(target, track, mute)
 apply_groove(track_index, clip_index, groove_index)
 browse_path(path)
 capture_midi()
@@ -1246,6 +1247,7 @@ get_browser_items(path, item_type?)
 get_browser_items_at_path(path)
 get_browser_tree(category_type?)
 get_can_capture_midi()
+get_chat_context()
 get_clip_automation(track_index, clip_index, parameter_name)
 get_clip_color(track_index, clip_index)
 get_clip_end_time(track_index, clip_index)
