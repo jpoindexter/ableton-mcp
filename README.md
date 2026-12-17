@@ -141,6 +141,12 @@ On an Apple Silicon Mac with macOS 13 or later, extract the [v2.2.1 Setup app](h
 
 For a local build from this checkout, run `SIGN_ID=- bash setup/macos/build.sh` with Xcode command line tools and uv installed. The ad-hoc signed app and ZIP are written to `dist/`. For a Developer ID build, set `SIGN_ID` to the signing identity.
 
+#### Set chat and Global chat
+
+Open the companion’s **Chat** tab. **Set chat** keeps notes with the open Set. The first save carries an untitled Set’s notes forward. **Save As** starts a separate history for the new path. Reopen the original Set to return to its notes. Choose **Global chat** for ideas you want to see across Sets. Both histories are stored locally.
+
+Type `tempo` or `tracks` for a Live read. To preview a change, type `mute 3-Audio` or `unmute 3-Audio`, substituting your track’s name. Check the displayed track and Set, then choose **Apply edit** or **Cancel edit**. Switching Sets cancels a pending edit, including one started in Global chat.
+
 ### Configure Codex
 
 From the repository root on macOS or Linux, install the locked dependencies and register this checkout once.

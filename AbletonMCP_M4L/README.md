@@ -76,6 +76,8 @@ The tests compared tempo with Live’s transport and independent Remote Script r
 
 ## Example Prompts
 
+Local-model and API connections expose four Live operations through Send. You can read tempo, set tempo, list track names, and inspect a track by name or index. The ChatGPT subscription supports a tempo read. For the full tool catalog, connect an MCP client to the [Python wheel](../INSTALL.md).
+
 - "What's the current tempo?"
 - "Set the tempo to 124 BPM."
 - "What tracks are in this Set?"
