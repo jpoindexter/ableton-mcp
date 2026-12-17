@@ -98,6 +98,8 @@ Availability depends on Live, the selected object and installed content. For exa
 
 Use a Python 3 version of Live (tested with Live 12 Beta), Python 3.10+ for the server and [uv](https://docs.astral.sh/uv/getting-started/installation/). Keep the server and Remote Script on the same revision.
 
+For the Apple Silicon Live 12 prerelease, use the [v2.2.1-rc.3 downloads](https://github.com/jpoindexter/ableton-mcp/releases/tag/v2.2.1-rc.3) and [matching install and rollback guide](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.2.1-rc.3/INSTALL.md). The bundle includes the full MCP wheel with optional REST, the Remote Script, signed Setup and both Max devices.
+
 ### Install the v2.1.0 wheel and Remote Script
 
 1. Install the [Python wheel](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.1.0/ableton_mcp-2.1.0-py3-none-any.whl) with uv.
@@ -139,7 +141,7 @@ See [Ableton’s Remote Script installation guide](https://help.ableton.com/hc/e
 
 ### Mac Setup companion
 
-On an Apple Silicon Mac with macOS 13 or later, extract the [v2.2.0 Setup app](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.2.0/AbletonMCP-Setup-macOS-arm64.zip) and move it to Applications. In **Setup**, select your Live User Library and click **Install connection**. Restart Live after the first installation, select **AbletonMCP** as a control surface, open a Set, then click **Refresh** in Setup. **What’s my tempo?** uses the connected Codex account’s allowance.
+On an Apple Silicon Mac with macOS 13 or later, extract the [RC3 Setup app](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.2.1-rc.3/AbletonMCP-Setup-macOS-arm64.zip) and move it to Applications. In **Setup**, select your Live User Library and click **Install connection**. Restart Live after the first installation, select **AbletonMCP** as a control surface, open a Set, then click **Refresh** in Setup. **What’s my tempo?** uses the connected Codex account’s allowance.
 
 For a local build from this checkout, run `SIGN_ID=- bash setup/macos/build.sh` with Xcode command line tools and uv installed. The ad-hoc signed app and ZIP are written to `dist/`. For a Developer ID build, set `SIGN_ID` to the signing identity.
 
@@ -250,7 +252,7 @@ AbletonMCP includes a REST API for use with any LLM provider.
 
 ## Max for Live Device
 
-Download the [Audio and MIDI devices for Live 12](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.2.1-rc.1/AbletonMCP-Max-for-Live.zip) from the v2.2.1-rc.1 prerelease. Extract both folders and keep each device beside its JavaScript files. Use the Audio Effect on an audio track or after an instrument, or place the MIDI Effect before an instrument. See the [device setup guide](AbletonMCP_M4L/README.md) for the required Remote Script and model setup.
+Download the [Audio and MIDI devices for Live 12](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.2.1-rc.3/AbletonMCP-Max-for-Live.zip) from the v2.2.1-rc.3 prerelease. Extract both folders and keep each device beside its JavaScript files. Use the Audio Effect on an audio track or after an instrument, or place the MIDI Effect before an instrument. See the [device setup guide](AbletonMCP_M4L/README.md) for the required Remote Script and model setup.
 
 Both devices can read and change tempo through Send with Ollama or LM Studio. They can also list tracks and inspect a named track. The independent Python MCP server offers the full tool catalog.
 
