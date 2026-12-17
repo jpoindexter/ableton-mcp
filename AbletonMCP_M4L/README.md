@@ -14,13 +14,13 @@ A Max for Live device that connects Ableton Live directly to AI language models 
 - Ableton Live Suite (includes Max for Live) or Max for Live add-on
 - Max 8.5 or newer
 - Node for Max (included with Max 8)
-- [RC3 AbletonMCP Remote Script](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.2.1-rc.3/AbletonMCP-Remote-Script.zip) enabled as a control surface for Live commands
+- [v2.2.1 AbletonMCP Remote Script](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.2.1/AbletonMCP-Remote-Script.zip) enabled as a control surface for Live commands
 - For local inference, a running local model server with downloaded weights
 
 ## Installation
 
-1. Download the [v2.2.1-rc.3 Audio/MIDI ZIP](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.2.1-rc.3/AbletonMCP-Max-for-Live.zip). Use the packaged `.amxd` files directly. Renaming a `.maxpat` source file does not create a Live device.
-2. Follow the [companion and Remote Script installation instructions](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.2.1-rc.3/INSTALL.md) for the matching bridge. In Live’s settings select AbletonMCP as a Control Surface.
+1. Download the [v2.2.1 Audio/MIDI ZIP](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.2.1/AbletonMCP-Max-for-Live.zip). Use the packaged `.amxd` files directly. Renaming a `.maxpat` source file does not create a Live device.
+2. Follow the [companion and Remote Script installation instructions](https://github.com/jpoindexter/ableton-mcp/releases/download/v2.2.1/INSTALL.md) for the matching bridge. In Live’s settings select AbletonMCP as a Control Surface.
 3. Put the extracted `AbletonMCP` folder under your User Library’s `Presets/Audio Effects/Max Audio Effect/` and the `AbletonMCP MIDI` folder under `Presets/MIDI Effects/Max MIDI Effect/`. Keep both JavaScript files beside each device.
 4. From Live’s browser, drag the MIDI Effect before an instrument or the Audio Effect after it. The Audio Effect can also go on an audio track. Choose a provider and a served model, enter a request and click **Send**.
 
