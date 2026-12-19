@@ -18,6 +18,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>abletonmcp-setup</string>
+				<string>abletonmcp-clip</string>
 			</array>
 		</dict>
 	</array>

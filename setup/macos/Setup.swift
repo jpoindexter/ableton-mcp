@@ -67,15 +67,20 @@ func perform<Value: Decodable>(_ args: [String], as: Value.Type) async throws ->
 @main
 struct SetupApp: App {
     @State private var tab = "chat"
+    @State private var clip: ClipSnapshot?
     var body: some Scene {
         Window("AbletonMCP Setup", id: "setup") {
             TabView(selection: $tab) {
-                ChatView().tabItem { Text("Chat") }.tag("chat")
+                ChatView(clip: $clip).tabItem { Text("Chat") }.tag("chat")
                 SetupView().tabItem { Text("Setup") }.tag("setup")
                 SubscriptionView().tabItem { Text("Subscriptions") }.tag("plan")
             }.frame(width: 600, height: 560)
             .onOpenURL { url in
-                if url.scheme == "abletonmcp-setup", ["subscriptions", "chatgpt"].contains(url.host ?? "") {
+                if let snapshot = ClipSnapshot(url: url) {
+                    clip = snapshot
+                    tab = "chat"
+                    NSApp.activate(ignoringOtherApps: true)
+                } else if url.scheme == "abletonmcp-setup", ["subscriptions", "chatgpt"].contains(url.host ?? "") {
                     tab = "plan"
                     NSApp.activate(ignoringOtherApps: true)
                 }

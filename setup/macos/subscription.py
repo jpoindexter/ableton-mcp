@@ -252,16 +252,25 @@ class Provider:
                             raise PlanError("Disconnected locally. Confirm revocation in ChatGPT Settings.")
                     elif action == "welcome":
                         data["welcomed"] = True
-                    elif action in ("models","select","ask"):
+                    elif action in ("models","select","ask","clip_chat"):
                         previous = a.get("selected")
                         self.catalog(a, client)
                         if action == "select":
                             if req["model"] not in [m["id"] for m in a["models"]]:
                                 raise PlanError("This model is no longer available. Choose again.")
                             a["selected"] = req["model"]
-                        if action == "ask":
+                        if action in ("ask", "clip_chat"):
                             if not a.get("selected") or req.get("model") != previous or previous != a["selected"]:
                                 raise PlanError("Choose an available model in ChatGPT settings.")
+                            if action == "clip_chat":
+                                if not read_live or read_live()["target"] != req.get("target"):
+                                    raise PlanError("The connected Set changed. Ask again.")
+                                output = self.stream(a, req["messages"], [], "none")
+                                answer = "\n".join(c["text"] for item in output if item["type"] == "message"
+                                                   for c in item["content"] if c["type"] == "output_text").strip()
+                                if not answer:
+                                    raise PlanError("ChatGPT returned no clip answer.")
+                                return answer
                             if not req.get("text", "").strip() or len(req["text"]) > 4000:
                                 raise PlanError("Enter a question of up to 4,000 characters.")
                             return self.ask(a, req["text"], req.get("target"), read_live, req.get("tempoOnly") is True)

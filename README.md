@@ -6,6 +6,8 @@ AbletonMCP connects Codex, Claude Desktop and other MCP clients to Ableton Live.
 
 Availability depends on Live, the selected object and installed content. For example, Live 12.4.25b3 did not expose track delay or view zoom in testing. To create a group, select the tracks in Live and press Cmd+G on macOS or Ctrl+G on Windows. The `create_group_track` tool reports the manual step. Fold and unfold work on existing groups. On the tested build, ungroup in Live with Cmd+Shift+G (Ctrl+Shift+G on Windows).
 
+The [clip chat preview for Live 12 Suite beta](prototypes/ask-about-this-clip/README.md) adds right-click MIDI clip questions on Apple Silicon Macs.
+
 ## Three Ways to Use AbletonMCP
 
 | Method | Best For | Requirements |

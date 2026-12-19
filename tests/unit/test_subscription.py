@@ -71,6 +71,14 @@ class PlanFixture:
         assert str(req.url)==API+"/responses"
         body=json.loads(req.content)
         assert not body["store"] and body["stream"] and body["model"]==account
+        if body["tools"] == []:
+            assert body["tool_choice"] == "none"
+            self.calls.append(body)
+            if self.mode == "limited":
+                return reply({}, 429)
+            output = [{"type": "message", "content": [{"type": "output_text", "text": "Two bars."}]}]
+            return httpx.Response(200, text="data: " + json.dumps(
+                {"type": "response.completed", "response": {"output": output}}) + "\n\n")
         assert body["tools"][0]["type"] == "namespace" and body["tools"][0]["tools"][0]["name"] == "get_tempo"
         self.calls.append(body)
         if self.mode == "limited":
@@ -127,3 +135,17 @@ def test_account_specific_catalog_and_readback(tmp_path):
     assert not call("disconnect")["connected"]
     assert (fixture.provider.file.stat().st_mode & 0o777)==0o600
     assert "access_token" not in json.dumps(state)
+
+def test_clip_chat_uses_selected_subscription_without_tools(tmp_path):
+    import pytest
+    fixture = PlanFixture(tmp_path)
+    provider = fixture.provider
+    state = provider.run({"action": "connect"})
+    req = {"client": state["active"], "model": "alpha"}
+    provider.run(dict(req, action="select"))
+    ask = dict(req, action="clip_chat", target={"instance": "test"}, messages=[{"role": "user", "content": "How many bars?"}])
+    assert provider.run(ask, lambda: {"target": ask["target"]}) == "Two bars."
+    fixture.mode = "limited"
+    with pytest.raises(PlanError, match="limit"):
+        provider.run(ask, lambda: {"target": ask["target"]})
+    assert len(fixture.calls) == 2

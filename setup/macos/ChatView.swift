@@ -6,6 +6,26 @@ struct SetTarget: Codable, Equatable {
     let path: String
 }
 
+struct ClipSnapshot: Codable, Equatable {
+    var selection: UUID?
+    let target: SetTarget
+    let name: String
+    let track: String
+    let beats: Double
+    let notes: Int
+
+    init?(url: URL) {
+        guard url.scheme == "abletonmcp-clip", url.host == "chat",
+              let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "snapshot" })?.value,
+              value.utf8.count <= 16000,
+              let snapshot = try? JSONDecoder().decode(Self.self, from: Data(value.utf8)),
+              snapshot.beats.isFinite, snapshot.beats >= 0, snapshot.notes >= 0 else { return nil }
+        self = snapshot
+        selection = UUID()
+    }
+}
+
 private struct ChatMessage: Decodable, Identifiable {
     let id: Int
     let role: String
@@ -28,6 +48,11 @@ private struct Conversation: Decodable {
 }
 
 private struct ChatRequest: Encodable {
+    let route: String
+    let selection: UUID?
+    let client: String?
+    let model: String?
+    let clip: ClipSnapshot?
     let action: String
     let scope: String
     let target: SetTarget?
@@ -84,8 +109,11 @@ private final class ChatSession: ObservableObject, @unchecked Sendable {
 }
 
 struct ChatView: View {
+    @Binding var clip: ClipSnapshot?
     @StateObject private var session = ChatSession()
     @State private var scope = "set"
+    @State private var route = "facts"
+    @State private var plan: PlanState?
     @State private var conversation: Conversation?
     @State private var draft = ""
     @State private var notice = ""
@@ -116,8 +144,28 @@ struct ChatView: View {
                     if let id { proxy.scrollTo(id, anchor: .bottom) }
                 }
             }
-            Text("Local chat · Save notes, ask for tempo or tracks, or type “mute” or “unmute” followed by a track name.")
-                .font(.caption).foregroundStyle(.secondary)
+            if scope == "set", let selected = clip {
+                HStack {
+                    Text("Clip snapshot · \(selected.track) / \(selected.name)").font(.headline)
+                    Spacer()
+                    Button("Clear clip") { clip = nil }
+                }
+                Picker("Answer with", selection: $route) {
+                    Text("Clip facts").tag("facts")
+                    Text("Ollama").tag("ollama")
+                    Text("ChatGPT plan").tag("plan")
+                }.pickerStyle(.segmented).disabled(sending)
+                if route == "plan" {
+                    Text(plan?.allowed == true && plan?.selected.isEmpty == false
+                         ? "ChatGPT allowance · " + (plan?.selected ?? "") + " · Sends this snapshot and recent ChatGPT turns."
+                         : "Choose a connected account and model in Subscriptions.")
+                        .font(.caption)
+                } else if route == "ollama" {
+                    Text("Local Ollama · qwen2.5:3b").font(.caption)
+                }
+            }
+            if clip == nil || route == "facts" { Text("Local chat · Save notes, ask for tempo or tracks, or type “mute” or “unmute” followed by a track name.")
+                .font(.caption).foregroundStyle(.secondary) }
             HStack {
                 TextField("Message", text: $draft).onSubmit { send("send") }
                 Button("Send") { send("send") }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -132,7 +180,19 @@ struct ChatView: View {
             }
             if !notice.isEmpty { Text(notice).font(.callout).textSelection(.enabled) }
         }.padding(20).frame(width: 550)
+        .task(id: route) {
+            plan = nil
+            if route == "plan" {
+                do { plan = try await perform(["subscription", "{\"action\":\"state\"}"], as: PlanState.self) }
+                catch { notice = error.localizedDescription }
+            }
+        }
+        .onChange(of: clip) { selected in
+            route = "facts"
+            if selected != nil { scope = "set"; draft = "" }
+        }
         .onChange(of: scope) { _ in
+            if scope == "global" { clip = nil }
             conversation = nil
             draft = ""
             notice = ""
@@ -156,24 +216,36 @@ struct ChatView: View {
     private func send(_ action: String) {
         guard !sending, conversation != nil else { return }
         if action == "send" && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
+        if action == "send", clip != nil, route == "plan", plan?.allowed != true || plan?.selected.isEmpty != false {
+            notice = "Choose a connected account and model in Subscriptions."
+            return
+        }
         sending = true
         Task { await exchange(action); sending = false }
     }
 
     @MainActor private func exchange(_ action: String) async {
-        let request = ChatRequest(action: action, scope: scope, target: conversation?.target,
+        let selectedRoute = scope == "set" && clip != nil ? route : "facts"
+        let request = ChatRequest(route: selectedRoute, selection: clip?.selection,
+                                  client: selectedRoute == "plan" ? plan?.active : nil,
+                                  model: selectedRoute == "plan" ? plan?.selected : nil, clip: scope == "set" ? clip : nil, action: action, scope: scope, target: conversation?.target,
                                   text: draft, id: conversation?.pending?.id)
         do {
             let result = try await session.request(request)
-            guard request.scope == scope else { return }
+            guard request.scope == scope, action != "send" || request.clip == clip else { return }
             if conversation?.target != result.target && scope == "set" { draft = "" }
+            if let selected = clip, selected == request.clip, selected.target != result.target {
+                clip = nil
+                draft = ""
+                notice = "Set changed. Select the clip again."
+            }
             let reconnected = conversation == nil
             conversation = result
-            if reconnected || !result.notice.isEmpty || action != "state" { notice = result.notice }
+            if !result.notice.isEmpty || (reconnected || action != "state") && clip == request.clip { notice = result.notice }
             if action == "send" { draft = "" }
         } catch {
             if request.scope == scope {
-                conversation = nil
+                if action == "state" { conversation = nil }
                 notice = error.localizedDescription
             }
         }

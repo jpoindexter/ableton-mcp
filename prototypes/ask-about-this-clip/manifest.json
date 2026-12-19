@@ -1,0 +1,7 @@
+{
+  "name": "Ask about this clip",
+  "author": "Jason Poindexter",
+  "version": "0.1.0",
+  "entry": "dist/extension.cjs",
+  "minimumApiVersion": "1.0.0"
+}

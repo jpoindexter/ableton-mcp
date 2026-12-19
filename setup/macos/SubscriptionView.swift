@@ -5,7 +5,7 @@ struct PlanOption: Decodable, Identifiable {
     let name: String
 }
 
-private struct PlanState: Decodable {
+struct PlanState: Decodable {
     let accounts: [PlanOption]
     let active: String
     let models: [PlanOption]
