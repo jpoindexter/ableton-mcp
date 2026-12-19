@@ -4,7 +4,7 @@ This Apple Silicon Mac preview adds a right-click action for MIDI clips in Live 
 
 ## Try the preview
 
-1. Open the signed Clip Chat Preview app once to register its clip URL. Keep the stable Setup app installed.
+1. Download the extension, companion ZIP and SHA256SUMS.txt from the [clip chat prerelease](https://github.com/jpoindexter/ableton-mcp/releases/tag/v2.3.0-beta.1). From the download folder run `shasum -a 256 -c SHA256SUMS.txt` with all listed files present. Unzip the companion, move Clip Chat Preview.app to Applications, and open it once to register its clip URL. Keep the stable Setup app installed. New users need the [v2.2.1 Remote Script and setup instructions](https://github.com/jpoindexter/ableton-mcp/releases/tag/v2.2.1).
 2. In Live beta, open Settings → Extensions and install Ask-about-this-clip.ablx. Open a saved disposable Set. Right-click a MIDI clip and choose Extensions → Ask about this clip.
 3. Check the track, length in beats and MIDI note count, then choose Ask in Set chat. Local facts works without a model. For Ollama, run qwen2.5:3b at 127.0.0.1:11434. ChatGPT plan uses the selected subscription account and model. Each Send on that route uses the account’s allowance.
 4. Ask which track contains the clip, then ask a follow-up. The snapshot describes the clip at selection time. Select it again after changing it. The chat receives names, length and note count. It cannot hear audio or inspect individual notes.
@@ -26,5 +26,9 @@ For a distributed companion, use a Developer ID Application identity and notariz
 ## Previous local evidence
 
 On Live Suite 12.4.25b4 the two Echo MIDI clips had different snapshots. Keys contained one note in four beats. Bass contained two notes in eight beats. Local Ollama answered clip questions. A two-turn ChatGPT test identified Keys and the four-beat length, remembered the nickname Lantern and returned the one-note count. That test reused the open Keys snapshot. Both tracks remained unmuted. These observations refer to the local prototype.
+
+## Candidate verification
+
+The first tester build used Live Suite 12.4.25b4 on Apple Silicon. The clean build’s companion and extension passed right-click chat checks for both Echo clips. Ollama remembered three repeats of four beats and answered 12 beats. In a separate question it confused a nickname with the saved clip name. Check model answers against the snapshot. Switching Sets or choosing Bass after previewing Keys blocked the edit. Applying to the original Keys track succeeded once. Both tracks were restored unmuted.
 
 Ableton and Live are trademarks of Ableton AG.

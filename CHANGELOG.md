@@ -5,7 +5,7 @@ All notable changes to AbletonMCP will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Clip chat preview (unreleased)
+## 2.3.0-beta.1 — Clip chat preview
 
 - Inspect a selected MIDI clip and ask follow-up questions using local facts, Ollama or a ChatGPT plan. Includes a single-use preview for muting the selected track.
 
